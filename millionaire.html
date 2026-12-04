@@ -5015,9 +5015,9 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     KCS:    {name:"KuCoin Token", primary:"kucoin",  binance:null,okx:null,bybit:null,kucoin:"KCS-USDT",gate:"KCS_USDT",cg:"kucoin-shares",d:4},
     GT:     {name:"GateToken",   primary:"gate",    binance:null,okx:null,bybit:null,kucoin:"GT-USDT", gate:"GT_USDT", cg:"gatechain-token",d:4},
     HTX:    {name:"HTX DAO",     primary:"kucoin",  binance:null,okx:null,bybit:null,kucoin:"HTX-USDT",gate:"HTX_USDT",cg:"htx-dao",d:10},
-    BGB:    {name:"Bitget Token",primary:"gate",    binance:null,okx:null,bybit:null,kucoin:"BGB-USDT",gate:"BGB_USDT",cg:"bitget-token",d:5},
-    MX:     {name:"MX Token",    primary:"gate",    binance:null,okx:null,bybit:null,kucoin:"MX-USDT", gate:"MX_USDT", cg:"mx-token",d:5},
-    LEO:    {name:"UNUS SED LEO",primary:"gate",    binance:null,okx:null,bybit:null,kucoin:"LEO-USDT",gate:"LEO_USDT",cg:"leo-token",d:5},
+    BGB:    {name:"Bitget Token",primary:"bitget", binance:null,okx:null,bybit:null,bitget:"BGBUSDT",kucoin:"BGB-USDT",gate:"BGB_USDT",cg:"bitget-token",d:5},
+    MX:     {name:"MX Token",primary:"mexc", binance:null,okx:null,bybit:null,mexc:"MXUSDT",kucoin:"MX-USDT",gate:"MX_USDT",cg:"mx-token",d:5},
+    LEO:    {name:"UNUS SED LEO",primary:"bitfinex",binance:null,okx:null,bybit:null,bitfinex:"tLEOUSD",kucoin:"LEO-USDT",gate:"LEO_USDT",cg:"leo-token",d:5},
     WOO:    {name:"WOO",         primary:"binance", binance:"WOOUSDT",okx:"WOO-USDT",bybit:"WOOUSDT",kucoin:"WOO-USDT",gate:"WOO_USDT",cg:"woo-network",d:7}
   };
 
@@ -5086,7 +5086,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     anchorAutoLatest:true,anchorLatestTradeKey:"",selectedAnchorTradeKey:"",
     anchorTs:null,anchorDate:"",anchorTime:"07:00",
     sort:localStorage.getItem("crypto100Sort30")||"currentValue",
-    available:{binance:new Set(),okx:new Set(),bybit:new Set(),kucoin:new Set(),gate:new Set(),coingecko:new Set()},
+    available:{binance:new Set(),okx:new Set(),bybit:new Set(),kucoin:new Set(),gate:new Set(),bitget:new Set(),mexc:new Set(),bitfinex:new Set(),coingecko:new Set()},
     binanceWS:null,okxWS:null,bybitWS:null,okxPing:null,bybitPing:null,
     binanceReconnect:0,okxReconnect:0,bybitReconnect:0,
     restTimer:null,countdownTimer:null,renderTimer:null,
@@ -5720,9 +5720,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
 
     const cached=state.historyBaselineCache?.[context.cacheKey];
     if(!force&&cached&&Object.keys(cached).length===benchmarkSymbols.length){
-      state.historyButtonBaselines=cached;
-      renderHistoryBenchmarkButtons();
-      return;
+      const hasMissing=benchmarkSymbols.some(symbol=>!(Number(cached[symbol]?.firstPrice)>0));
+      const elapsed=Date.now()-Number(cached.__fetchedAt||0);
+      // A transient historical-API failure may recover; never freeze '—' for an entire session.
+      if(!hasMissing||elapsed<45*1000){
+        state.historyButtonBaselines=cached;
+        renderHistoryBenchmarkButtons();
+        return;
+      }
     }
     const token=++state.historyMilestoneLoadToken;
     const requestedMode=state.historyMilestoneMode;
@@ -5751,6 +5756,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         }
       );
       if(token===state.historyMilestoneLoadToken&&requestedMode===state.historyMilestoneMode){
+        Object.defineProperty(baselines,"__fetchedAt",{value:Date.now(),enumerable:false});
         state.historyBaselineCache[context.cacheKey]=baselines;
         state.historyButtonBaselines=baselines;
       }
@@ -5908,7 +5914,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
   }
 
   function providerOrder(a){
-    const all=["binance","okx","bybit","kucoin","gate","coingecko"];
+    const all=["binance","okx","bybit","bitget","mexc","bitfinex","kucoin","gate","coingecko"];
     return [a.primary,...all.filter(x=>x!==a.primary)];
   }
 
@@ -6010,7 +6016,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     return trackedSymbols.find(s=>ASSETS[s][provider]===pair)||null;
   }
 
-  const ALLOWED_PRICE_EXCHANGES=new Set(["binance","okx","bybit","kucoin","gate","coingecko"]);
+  const ALLOWED_PRICE_EXCHANGES=new Set(["binance","okx","bybit","bitget","mexc","bitfinex","kucoin","gate","coingecko"]);
 
   function acceptLive(symbol,update){
     if(!symbol||!Number.isFinite(update?.price)||update.price<=0)return;
@@ -6341,6 +6347,105 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       updateExchangeTickerMeta(symbol,{volume:Number(row.quote_volume)||null,change24h:Number.isFinite(Number(row.change_percentage))?Number(row.change_percentage):null,tickerSource:"Gate spot",exchange:"gate",updatedAt:Date.now()});
       acceptLive(symbol,{price,source:"Gate REST",exchange:"gate",exchangeTs:Date.now()});
     }
+  }
+
+  // Independent direct exchanges for BGB, MX and LEO. These must not rely on Gate or CoinGecko.
+  // Each response has a different schema; never infer a quote from another coin's ticker.
+  const NATIVE_EXCHANGE_MARKETS={
+    BGB:{provider:"bitget",pair:"BGBUSDT",source:"Bitget spot"},
+    MX:{provider:"mexc",pair:"MXUSDT",source:"MEXC spot"},
+    LEO:{provider:"bitfinex",pair:"tLEOUSD",source:"Bitfinex spot USD"}
+  };
+  function parseNativeExchangeTicker(symbol,provider,payload){
+    const market=NATIVE_EXCHANGE_MARKETS[symbol];
+    if(!market||market.provider!==provider)return null;
+    let row=null,price=NaN,timestamp=Date.now();
+    if(provider==="bitget"){
+      if(String(payload?.code)!=="00000")return null;
+      row=Array.isArray(payload.data)?payload.data.find(x=>x?.symbol===market.pair):null;
+      price=Number(row?.lastPr ?? row?.lastPrice);
+      const ts=Number(row?.ts);if(ts>0)timestamp=ts;
+    }else if(provider==="mexc"){
+      if(payload?.symbol!==market.pair)return null;
+      price=Number(payload.price);
+    }else if(provider==="bitfinex"){
+      if(!Array.isArray(payload)||payload.length<7)return null;
+      price=Number(payload[6]);
+    }
+    return price>0&&Number.isFinite(price)?{price,exchange:provider,source:market.source,exchangeTs:timestamp}:null;
+  }
+  async function fetchNativeExchangePrices(){
+    const jobs=[
+      ["BGB","bitget","https://api.bitget.com/api/v2/spot/market/tickers?symbol=BGBUSDT"],
+      ["MX","mexc","https://api.mexc.com/api/v3/ticker/price?symbol=MXUSDT"],
+      ["LEO","bitfinex","https://api-pub.bitfinex.com/v2/ticker/tLEOUSD"]
+    ].filter(([symbol])=>trackedSymbols.includes(symbol));
+    await Promise.allSettled(jobs.map(async([symbol,provider,url])=>{
+      const response=await withTimeout(url,{},11000);
+      if(!response.ok)throw new Error(`${provider} giá ${symbol}: ${response.status}`);
+      const json=await response.json();
+      const update=parseNativeExchangeTicker(symbol,provider,json);
+      if(!update)throw new Error(`${provider}: thiếu giá ${symbol} hợp lệ`);
+      acceptLive(symbol,update);
+    }));
+  }
+
+  // Return ONLY a genuine candle for the requested minute. No cross-token nor old-candle substitution.
+  function nativeCandleAtMinute(symbol,provider,payload,ts){
+    const minute=Math.floor(ts/60000)*60000;
+    let rows=null,openIndex=1;
+    if(provider==="bitget"){
+      if(String(payload?.code)!=="00000")return null;
+      rows=payload?.data;
+    }else if(provider==="mexc")rows=payload;
+    else if(provider==="bitfinex")rows=payload;
+    if(!Array.isArray(rows))return null;
+    let match=rows.find(row=>Array.isArray(row)&&Number(row[0])===minute);
+    let estimated=false;
+    // LEO has thin spot volume: a strict minute often has no trades. Prefer nearest
+    // real Bitfinex candle within 30 minutes, distinctly marked as estimated.
+    if(!match&&symbol==="LEO"){
+      const nearest=rows.filter(row=>Array.isArray(row)&&Number(row[0])>0&&Number(row[1])>0)
+        .sort((a,b)=>Math.abs(Number(a[0])-minute)-Math.abs(Number(b[0])-minute))[0];
+      if(nearest&&Math.abs(Number(nearest[0])-minute)<=30*60000){match=nearest;estimated=true}
+    }
+    if(!match)return null;
+    const price=Number(match[openIndex]);
+    if(!Number.isFinite(price)||price<=0)return null;
+    const candleTs=Number(match[0]);
+    return {price,exchange:provider,ts:candleTs,estimated,requestedMinute:minute,
+      source:estimated?`${NATIVE_EXCHANGE_MARKETS[symbol]?.source||provider} 1m · gần mốc (ước tính)`:`${NATIVE_EXCHANGE_MARKETS[symbol]?.source||provider} 1m · đúng mốc`};
+  }
+  async function historicalFromNativeExchange(symbol,ts){
+    const a=ASSETS[symbol],market=NATIVE_EXCHANGE_MARKETS[symbol];
+    if(!market||!a)throw new Error("Không hỗ trợ API lịch sử riêng");
+    const minute=Math.floor(ts/60000)*60000;
+    let urls=[];
+    if(symbol==="BGB"){
+      urls=[
+        `https://api.bitget.com/api/v2/spot/market/candles?symbol=BGBUSDT&granularity=1min&startTime=${minute}&endTime=${minute+120000}&limit=5`,
+        `https://api.bitget.com/api/v2/spot/market/history-candles?symbol=BGBUSDT&granularity=1min&startTime=${minute}&endTime=${minute+120000}&limit=5`
+      ];
+    }else if(symbol==="MX"){
+      urls=[`https://api.mexc.com/api/v3/klines?symbol=MXUSDT&interval=1m&startTime=${minute}&endTime=${minute+120000}&limit=5`];
+    }else if(symbol==="LEO"){
+      urls=[
+        `https://api-pub.bitfinex.com/v2/candles/trade:1m:tLEOUSD/hist?start=${minute-30*60000}&end=${minute+30*60000}&limit=300&sort=1`,
+        `https://api-pub.bitfinex.com/v2/candles/trade:1m:tLEOUST/hist?start=${minute-30*60000}&end=${minute+30*60000}&limit=300&sort=1`
+      ];
+    }
+    let error=null;
+    for(const url of urls){
+      try{
+        const response=await withTimeout(url,{},11500);
+        if(!response.ok)throw new Error(`HTTP ${response.status}`);
+        const payload=await response.json();
+        const candle=nativeCandleAtMinute(symbol,market.provider,payload,ts);
+        if(candle)return candle;
+        error=new Error(`${symbol} thiếu nến đúng phút ở ${market.provider}`);
+      }catch(e){error=e}
+    }
+    throw error||new Error(`${symbol} thiếu giá lịch sử`);
   }
 
   const EXCHANGE_TOKEN_CG_IDS={KCS:"kucoin-shares",GT:"gatechain-token",HTX:"htx-dao",BGB:"bitget-token",MX:"mx-token",LEO:"leo-token",WBT:"whitebit",WOO:"woo-network"};
@@ -6901,6 +7006,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       fetchBybitREST().catch(e=>errors.push(e.message)),
       fetchKuCoinREST().catch(e=>console.warn(e.message||e)),
       fetchGateREST().catch(e=>console.warn(e.message||e)),
+      fetchNativeExchangePrices().catch(e=>console.warn(e.message||e)),
       fetchExchangeSpotFallback().catch(e=>console.warn(e.message||e)),
       fetchExchangeTokenCoinGeckoPrices().catch(e=>console.warn(e.message||e)),
       fetchCoinGeckoFundamentals(force).catch(e=>console.warn(e.message||e)),
@@ -7565,6 +7671,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         if(provider==="bybit")result=await historicalFromBybit(a,ts);
         if(provider==="kucoin")result=await historicalFromKuCoin(a,ts);
         if(provider==="gate")result=await historicalFromGate(a,ts);
+        if(["bitget","mexc","bitfinex"].includes(provider))result=await historicalFromNativeExchange(symbol,ts);
         if(result?.price>0){
           state.historyPriceCache[key]=result;
           saveHistoryPriceCache();

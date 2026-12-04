@@ -1,4 +1,4 @@
-const CACHE_NAME="millionaire-v66-exchange-quantity-chart-safe";
+const CACHE_NAME="millionaire-v67-bgb-mx-leo-native-candles";
 const APP_SHELL=[
   "./","./index.html","./millionaire.html","./manifest.webmanifest",
   "./millionaire-favicon-v14.ico","./millionaire-icon-192-v14.png","./millionaire-icon-512-v14.png",
