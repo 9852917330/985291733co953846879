@@ -4804,13 +4804,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     HYPE:"Derivatives",LIT:"Derivatives",LDO:"Liquid Staking",INJ:"Trading / DeFi",PUMP:"Meme / Launchpad",XPL:"Stablecoin L1",SKY:"Stablecoin / DeFi",CARDS:"RWA / Collectibles",WLFI:"DeFi / Governance",DOGE:"Meme"
   };
 
-  Object.assign(ROTATION_GROUPS,{
+  Object.assign(ROTATION_GROUPS,{KCS:"Exchange",GT:"Exchange",HTX:"Exchange · DAO",BGB:"Exchange",MX:"Exchange",LEO:"Exchange",WOO:"Exchange / Liquidity",
     XRP:"Payments",ADA:"Smart-contract L1",TRX:"Payments L1",XLM:"Payments",HBAR:"Enterprise L1",LTC:"PoW",BCH:"PoW",DOT:"Interoperability",ATOM:"Interoperability",TON:"Consumer L1",ICP:"Compute L1",FIL:"Decentralized storage",APT:"Move L1",SEI:"Trading L1",POL:"Ethereum scaling",GRT:"Indexing",PYTH:"Oracle",BONK:"Meme",WIF:"Meme",PEPE:"Meme",SHIB:"Meme",ZEC:"Privacy",XMR:"Privacy",JASMY:"IoT",ALGO:"L1",ETC:"PoW",KAS:"PoW",STX:"Bitcoin L2",SAND:"Gaming",AR:"Storage"
   });
 
   // Phân loại chiến lược và lịch phân phối token. Dữ liệu lịch unlock tĩnh cập nhật 27/06/2026.
   // Chỉ hiển thị % khi có nguồn công khai đủ rõ; các coin phát hành liên tục được ghi theo cơ chế thay vì tạo ngày giả.
   const ASSET_SECTORS = {
+    KCS:"Sàn giao dịch",GT:"Sàn giao dịch",HTX:"Sàn giao dịch · HTX DAO",BGB:"Sàn giao dịch",MX:"Sàn giao dịch",LEO:"Sàn giao dịch",WOO:"Sàn giao dịch / Thanh khoản",
     OKB:"Sàn giao dịch", BTC:"L1 · Store of Value", ETH:"L1 · Smart contract",
     SOL:"L1 · Hiệu năng cao", BNB:"L1 · Sàn giao dịch", CRO:"L1 · Sàn giao dịch", LINK:"Oracle · Hạ tầng",
     AAVE:"DeFi · Lending", HYPE:"Perp DEX · L1", LIT:"Perp DEX", LDO:"DeFi · Liquid staking", CAKE:"DeFi · DEX BNB Chain", SUI:"L1 · Move",
@@ -4959,7 +4960,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     SKY:    {name:"Sky",          primary:"binance", binance:"SKYUSDT",    okx:"SKY-USDT",    bybit:"SKYUSDT", cg:"sky",                         d:6},
     CARDS:  {name:"Collector Crypt",primary:"okx",   binance:null,         okx:"CARDS-USDT",  bybit:null, cg:"collector-crypt",              d:6},
     WLFI:   {name:"World Liberty Financial",primary:"binance",binance:"WLFIUSDT",okx:"WLFI-USDT",bybit:"WLFIUSDT",cg:"world-liberty-financial",d:6},
-    WBT:    {name:"WhiteBIT Coin",primary:"binance", binance:null,         okx:null,          bybit:null, cg:"whitebit",                   d:4},
+    WBT:    {name:"WhiteBIT Coin",primary:"gate", binance:null,okx:null,bybit:null,gate:"WBT_USDT",cg:"whitebit",d:4},
     CAKE:   {name:"PancakeSwap", primary:"binance", binance:"CAKEUSDT", okx:"CAKE-USDT", bybit:"CAKEUSDT", cg:"pancakeswap-token", d:5},
     LIT:    {name:"Lighter",     primary:"okx",     binance:null,       okx:"LIT-USDT",  bybit:"LITUSDT",  cg:"lighter", d:6},
     LDO:    {name:"Lido DAO",    primary:"binance", binance:"LDOUSDT",  okx:"LDO-USDT",  bybit:"LDOUSDT",  cg:"lido-dao", d:6},
@@ -5009,7 +5010,15 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     KAS:    {name:"Kaspa",       primary:"bybit",   binance:null,        okx:"KAS-USDT",   bybit:"KASUSDT", cg:"kaspa",                      d:6},
     STX:    {name:"Stacks",      primary:"binance", binance:"STXUSDT",   okx:"STX-USDT",   bybit:"STXUSDT", cg:"blockstack",                 d:6},
     SAND:   {name:"The Sandbox", primary:"binance", binance:"SANDUSDT",  okx:"SAND-USDT",  bybit:"SANDUSDT",cg:"the-sandbox",                 d:6},
-    AR:     {name:"Arweave",     primary:"binance", binance:"ARUSDT",    okx:"AR-USDT",    bybit:"ARUSDT",  cg:"arweave",                    d:5}
+    AR:     {name:"Arweave",     primary:"binance", binance:"ARUSDT",    okx:"AR-USDT",    bybit:"ARUSDT",  cg:"arweave",                    d:5},
+    // Exchange tokens: track the active HTX DAO token, not legacy Huobi Token (HT).
+    KCS:    {name:"KuCoin Token", primary:"kucoin",  binance:null,okx:null,bybit:null,kucoin:"KCS-USDT",gate:"KCS_USDT",cg:"kucoin-shares",d:4},
+    GT:     {name:"GateToken",   primary:"gate",    binance:null,okx:null,bybit:null,kucoin:"GT-USDT", gate:"GT_USDT", cg:"gatechain-token",d:4},
+    HTX:    {name:"HTX DAO",     primary:"kucoin",  binance:null,okx:null,bybit:null,kucoin:"HTX-USDT",gate:"HTX_USDT",cg:"htx-dao",d:10},
+    BGB:    {name:"Bitget Token",primary:"gate",    binance:null,okx:null,bybit:null,kucoin:"BGB-USDT",gate:"BGB_USDT",cg:"bitget-token",d:5},
+    MX:     {name:"MX Token",    primary:"gate",    binance:null,okx:null,bybit:null,kucoin:"MX-USDT", gate:"MX_USDT", cg:"mx-token",d:5},
+    LEO:    {name:"UNUS SED LEO",primary:"gate",    binance:null,okx:null,bybit:null,kucoin:"LEO-USDT",gate:"LEO_USDT",cg:"leo-token",d:5},
+    WOO:    {name:"WOO",         primary:"binance", binance:"WOOUSDT",okx:"WOO-USDT",bybit:"WOOUSDT",kucoin:"WOO-USDT",gate:"WOO_USDT",cg:"woo-network",d:7}
   };
 
   const STANDARD_PROFILES = {"OKB":{"product":78,"moat":79,"valueCapture":76,"tokenomics":72,"decentralization":44,"durability":74,"execution":86,"reason":"Token hệ sinh thái OKX có utility, buyback/burn và thanh khoản tốt; điểm trừ chính là phụ thuộc mạnh vào một sàn tập trung và mức độ phi tập trung thấp."},"BTC":{"product":95,"moat":100,"valueCapture":96,"tokenomics":100,"decentralization":95,"durability":100,"execution":95,"reason":"Thanh khoản sâu nhất, nguồn cung hữu hạn và không phụ thuộc một doanh nghiệp vận hành. Vai trò tài sản tiền tệ là thesis bền nhất trong rổ."},"ETH":{"product":98,"moat":98,"valueCapture":90,"tokenomics":85,"decentralization":94,"durability":98,"execution":96,"reason":"Lớp thanh toán và thanh khoản lớn nhất cho smart contract; hệ sinh thái, bảo mật kinh tế và hiệu ứng mạng rất sâu."},"SOL":{"product":96,"moat":91,"valueCapture":84,"tokenomics":75,"decentralization":72,"durability":90,"execution":93,"reason":"Product-market fit mạnh trong giao dịch, thanh toán và ứng dụng tiêu dùng; phí, staking và hệ sinh thái tạo nhu cầu thật cho SOL."},"BNB":{"product":92,"moat":90,"valueCapture":88,"tokenomics":88,"decentralization":52,"durability":91,"execution":92,"reason":"Utility rộng trên Binance và BNB Chain, thanh khoản lớn, cơ chế burn và hệ sinh thái người dùng thực."},"LINK":{"product":92,"moat":96,"valueCapture":83,"tokenomics":82,"decentralization":86,"durability":95,"execution":94,"reason":"Moat mạnh ở oracle, data services và CCIP; tích hợp rộng và chi phí thay thế cao đối với hạ tầng tài chính on-chain."},"AAVE":{"product":94,"moat":92,"valueCapture":86,"tokenomics":90,"decentralization":87,"durability":92,"execution":92,"reason":"Hạ tầng lending dẫn đầu, doanh thu thật, treasury và cơ chế mua lại tạo liên kết kinh tế rõ hơn nhiều governance token khác."},"HYPE":{"product":98,"moat":93,"valueCapture":95,"tokenomics":80,"decentralization":55,"durability":82,"execution":94,"reason":"Sản phẩm giao dịch có product-market fit rất mạnh; phí mua lại và burn HYPE, staking và gas tạo value capture trực tiếp."},"SUI":{"product":90,"moat":83,"valueCapture":78,"tokenomics":63,"decentralization":68,"durability":78,"execution":90,"reason":"Công nghệ Move và khả năng mở rộng tốt, hệ sinh thái phát triển nhanh và có vốn hỗ trợ mạnh."},"TAO":{"product":89,"moat":90,"valueCapture":80,"tokenomics":82,"decentralization":70,"durability":74,"execution":88,"reason":"Mô hình subnet tạo thị trường khuyến khích cho AI phi tập trung, có khác biệt kiến trúc và nguồn cung kỷ luật hơn nhiều token AI."},"RENDER":{"product":84,"moat":83,"valueCapture":84,"tokenomics":78,"decentralization":76,"durability":78,"execution":82,"reason":"Có nhu cầu GPU/rendering thật và mô hình burn-mint gắn mức sử dụng mạng với token tốt hơn token AI thuần narrative."},"UNI":{"product":96,"moat":97,"valueCapture":64,"tokenomics":84,"decentralization":92,"durability":94,"execution":92,"reason":"Uniswap là hạ tầng DEX có moat, thương hiệu và thanh khoản rất mạnh; giao thức có độ bền cao."},"GRAM":{"product":72,"moat":66,"valueCapture":62,"tokenomics":60,"decentralization":58,"durability":60,"execution":68,"reason":"Dùng trực tiếp cặp GRAM-USDT trên OKX để tránh lỗi dữ liệu của mã cũ trong dashboard."},"EIGEN":{"product":85,"moat":88,"valueCapture":62,"tokenomics":48,"decentralization":64,"durability":80,"execution":88,"reason":"EigenLayer/EigenCloud có vị thế hạ tầng restaking và verifiable services khác biệt; EIGEN có utility staking, slashing và bảo mật cho các tác vụ liên chủ quan."},"AERO":{"product":86,"moat":78,"valueCapture":82,"tokenomics":60,"decentralization":72,"durability":68,"execution":84,"reason":"Là liquidity hub quan trọng của Base; veAERO nhận phí và incentive, tạo flywheel hoạt động rõ."},"ONDO":{"product":83,"moat":84,"valueCapture":60,"tokenomics":62,"decentralization":54,"durability":73,"execution":88,"reason":"Đội ngũ và vị thế RWA mạnh, khả năng triển khai sản phẩm tài chính tokenized có chất lượng cao."},"MNT":{"product":82,"moat":80,"valueCapture":70,"tokenomics":68,"decentralization":52,"durability":74,"execution":86,"reason":"Treasury lớn, tích hợp Bybit và hệ sinh thái L2/RWA cho Mantle nguồn lực triển khai dài hạn."}};
@@ -5077,7 +5086,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     anchorAutoLatest:true,anchorLatestTradeKey:"",selectedAnchorTradeKey:"",
     anchorTs:null,anchorDate:"",anchorTime:"07:00",
     sort:localStorage.getItem("crypto100Sort30")||"currentValue",
-    available:{binance:new Set(),okx:new Set(),bybit:new Set()},
+    available:{binance:new Set(),okx:new Set(),bybit:new Set(),kucoin:new Set(),gate:new Set(),coingecko:new Set()},
     binanceWS:null,okxWS:null,bybitWS:null,okxPing:null,bybitPing:null,
     binanceReconnect:0,okxReconnect:0,bybitReconnect:0,
     restTimer:null,countdownTimer:null,renderTimer:null,
@@ -5113,7 +5122,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
   const ALL_COIN_SYMBOLS = Object.keys(ASSETS);
   const COIN_CATEGORIES = [
     {name:"Rổ mặc định", symbols:DEFAULT_TRACKED_SYMBOLS},
-    {name:"Coin lớn & phổ biến",symbols:["XRP","ADA","TRX","XLM","HBAR","BNB","LTC","BCH","XMR","ZEC","DOGE","WBT","CRO"]},
+    {name:"Coin sàn giao dịch",symbols:["BNB","OKB","CRO","WBT","KCS","GT","HTX","BGB","MX","LEO","WOO"]},
+    {name:"Coin lớn & phổ biến",symbols:["XRP","ADA","TRX","XLM","HBAR","BNB","LTC","BCH","XMR","ZEC","DOGE","CRO"]},
     {name:"Layer 1 · Layer 2 · Scaling",symbols:["SUI","AVAX","NEAR","TON","DOT","ATOM","APT","SEI","POL","ARB","OP","ZK","IMX","MON","CC","ICP","ALGO","ETC","KAS","STX","GRAM","XPL"]},
     {name:"DeFi · RWA · Hạ tầng",symbols:["MORPHO","PENDLE","ENA","LDO","CAKE","JTO","EIGEN","TIA","ZRO","PYTH","GRT","FIL","AR","SKY","RESOLV","LIT","CARDS","WLFI"]},
     {name:"AI · Gaming · Meme · Khác",symbols:["TAO","RENDER","VIRTUAL","SAND","JASMY","BONK","WIF","PEPE","SHIB"]}
@@ -5898,11 +5908,11 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
   }
 
   function providerOrder(a){
-    const all=["binance","okx","bybit"];
+    const all=["binance","okx","bybit","kucoin","gate","coingecko"];
     return [a.primary,...all.filter(x=>x!==a.primary)];
   }
 
-  function pairFor(a,provider){return a[provider]||null}
+  function pairFor(a,provider){return provider==="coingecko"?a.cg:(a[provider]||null)}
 
   function providerIsAvailable(a,provider){
     const pair=pairFor(a,provider);
@@ -6000,7 +6010,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     return trackedSymbols.find(s=>ASSETS[s][provider]===pair)||null;
   }
 
-  const ALLOWED_PRICE_EXCHANGES=new Set(["binance","okx","bybit"]);
+  const ALLOWED_PRICE_EXCHANGES=new Set(["binance","okx","bybit","kucoin","gate","coingecko"]);
 
   function acceptLive(symbol,update){
     if(!symbol||!Number.isFinite(update?.price)||update.price<=0)return;
@@ -6300,6 +6310,39 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     }
   }
 
+  // Gate / KuCoin public spot ticker REST: extra sources for exchange tokens (30-second polling).
+  async function fetchKuCoinREST(){
+    const watched=trackedSymbols.filter(symbol=>Boolean(ASSETS[symbol]?.kucoin));
+    if(!watched.length)return;
+    const r=await withTimeout("https://api.kucoin.com/api/v1/market/allTickers",{},16000);
+    if(!r.ok)throw new Error("KuCoin REST "+r.status);
+    const payload=await r.json();
+    if(String(payload?.code)!=="200000"||!Array.isArray(payload?.data?.ticker))throw new Error("KuCoin ticker không hợp lệ");
+    const lookup=new Map(payload.data.ticker.map(row=>[row.symbol,row]));
+    for(const symbol of watched){
+      const row=lookup.get(ASSETS[symbol].kucoin),price=Number(row?.last);
+      if(!(price>0))continue;
+      updateExchangeTickerMeta(symbol,{volume:Number(row.volValue)||null,change24h:Number.isFinite(Number(row.changeRate))?Number(row.changeRate)*100:null,tickerSource:"KuCoin spot",exchange:"kucoin",updatedAt:Number(payload.data.time)||Date.now()});
+      acceptLive(symbol,{price,source:"KuCoin REST",exchange:"kucoin",exchangeTs:Number(payload.data.time)||Date.now()});
+    }
+  }
+
+  async function fetchGateREST(){
+    const watched=trackedSymbols.filter(symbol=>Boolean(ASSETS[symbol]?.gate));
+    if(!watched.length)return;
+    const r=await withTimeout("https://api.gateio.ws/api/v4/spot/tickers",{},16000);
+    if(!r.ok)throw new Error("Gate REST "+r.status);
+    const payload=await r.json();
+    if(!Array.isArray(payload))throw new Error("Gate tickers không hợp lệ");
+    const lookup=new Map(payload.map(row=>[row.currency_pair,row]));
+    for(const symbol of watched){
+      const row=lookup.get(ASSETS[symbol].gate),price=Number(row?.last);
+      if(!(price>0))continue;
+      updateExchangeTickerMeta(symbol,{volume:Number(row.quote_volume)||null,change24h:Number.isFinite(Number(row.change_percentage))?Number(row.change_percentage):null,tickerSource:"Gate spot",exchange:"gate",updatedAt:Date.now()});
+      acceptLive(symbol,{price,source:"Gate REST",exchange:"gate",exchangeTs:Date.now()});
+    }
+  }
+
   let coinGeckoFundamentalsLastFetch=0;
   const COINGECKO_FUNDAMENTALS_INTERVAL=5*60*1000;
   const COINGECKO_MARKET_CACHE_KEY="millionaireCoinGeckoMarketV13_14coin";
@@ -6309,6 +6352,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     LINK:["chainlink"],SKY:["sky"],BNB:["binancecoin"],UNI:["uniswap"],
     CAKE:["pancakeswap-token","pancakeswap"],PUMP:["pump-fun"],JUP:["jupiter-exchange-solana"],
     PENDLE:["pendle"],LIT:["lighter"],LDO:["lido-dao"],ETHFI:["ether-fi"],MORPHO:["morpho"],
+    WBT:["whitebit"],KCS:["kucoin-shares"],GT:["gatechain-token"],HTX:["htx-dao"],BGB:["bitget-token"],MX:["mx-token"],LEO:["leo-token"],WOO:["woo-network"],
     RENDER:["render-token"],TAO:["bittensor"],AERO:["aerodrome-finance"],SUI:["sui"],
     ONDO:["ondo-finance"],NEAR:["near"],XPL:["plasma"],ENA:["ethena"],INJ:["injective-protocol"],GRAM:["gram","the-open-network"],OKB:["okb"],CC:["canton"],MNT:["mantle"],EIGEN:["eigenlayer"]
   };
@@ -6365,6 +6409,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       changed=true;
     }
 
+    // CoinGecko is an explicitly labeled backup, not a websocket or exchange execution quote.
+    if(["KCS","GT","HTX","BGB","MX","LEO","WOO","WBT"].includes(symbol)){
+      const fallbackPrice=Number(row.current_price ?? row.market_data?.current_price?.usd);
+      const last=state.live[symbol];
+      if(fallbackPrice>0&&(!last||Date.now()-Number(last.receivedAt||0)>150000||last.exchange==="coingecko")){
+        acceptLive(symbol,{price:fallbackPrice,source:"CoinGecko · tham chiếu (~5 phút)",exchange:"coingecko",exchangeTs:Date.now()});
+      }
+    }
     const marketCap=Number(row.market_cap ?? row.market_data?.market_cap?.usd);
     const circulatingSupply=Number(row.circulating_supply ?? row.market_data?.circulating_supply);
     const totalSupply=Number(row.total_supply ?? row.market_data?.total_supply);
@@ -6803,6 +6855,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       fetchBinanceREST().catch(e=>errors.push(e.message)),
       fetchOKXREST().catch(e=>errors.push(e.message)),
       fetchBybitREST().catch(e=>errors.push(e.message)),
+      fetchKuCoinREST().catch(e=>console.warn(e.message||e)),
+      fetchGateREST().catch(e=>console.warn(e.message||e)),
       fetchCoinGeckoFundamentals(force).catch(e=>console.warn(e.message||e)),
       fetchProtocolRevenue(force).catch(e=>console.warn(e.message||e))
     ]);
@@ -6872,6 +6926,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         if(provider==="binance")return await anchorFromBinance(a,anchorTs);
         if(provider==="okx")return await anchorFromOKX(a,anchorTs);
         if(provider==="bybit")return await anchorFromBybit(a,anchorTs);
+        if(provider==="kucoin")return await historicalFromKuCoin(a,anchorTs);
+        if(provider==="gate")return await historicalFromGate(a,anchorTs);
       }catch(error){lastError=error}
     }
     throw lastError||new Error(`Không có giá mốc trên Binance, OKX hoặc Bybit cho ${symbol}`);
@@ -7401,6 +7457,30 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
   }
 
 
+  async function historicalFromKuCoin(a,ts){
+    if(!a?.kucoin)throw new Error("Không có KuCoin pair");
+    const start=Math.floor(ts/60000)*60000,sec=Math.floor(start/1000);
+    const url=`https://api.kucoin.com/api/v1/market/candles?symbol=${encodeURIComponent(a.kucoin)}&type=1min&startAt=${sec}&endAt=${sec+60}`;
+    const r=await withTimeout(url,{},16000);
+    if(!r.ok)throw new Error("KuCoin "+r.status);
+    const j=await r.json(),rows=j?.data||[];
+    const candle=rows.find(x=>Number(x[0])*1000===start);
+    if(!candle||!(Number(candle[1])>0))throw new Error("KuCoin thiếu đúng nến 1 phút");
+    return {price:Number(candle[1]),source:"KuCoin 1m · đúng mốc",exchange:"kucoin",ts:start};
+  }
+  async function historicalFromGate(a,ts){
+    if(!a?.gate)throw new Error("Không có Gate pair");
+    const start=Math.floor(ts/60000)*60000,sec=Math.floor(start/1000);
+    const url=`https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=${encodeURIComponent(a.gate)}&interval=1m&from=${sec}&to=${sec+60}`;
+    const r=await withTimeout(url,{},16000);
+    if(!r.ok)throw new Error("Gate "+r.status);
+    const rows=await r.json();
+    if(!Array.isArray(rows))throw new Error("Gate trả dữ liệu nến không hợp lệ");
+    const candle=rows.find(x=>Number(x[0])*1000===start);
+    if(!candle||!(Number(candle[5])>0))throw new Error("Gate thiếu đúng nến 1 phút");
+    return {price:Number(candle[5]),source:"Gate 1m · đúng mốc",exchange:"gate",ts:start};
+  }
+
   async function getHistoricalPrice(symbol,ts){
     symbol=String(symbol||"").toUpperCase();
     if(symbol==="USDT"||symbol==="USDC")return {price:1,source:symbol,ts};
@@ -7419,6 +7499,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         if(provider==="binance")result=await historicalFromBinance(a,ts);
         if(provider==="okx")result=await historicalFromOKX(a,ts);
         if(provider==="bybit")result=await historicalFromBybit(a,ts);
+        if(provider==="kucoin")result=await historicalFromKuCoin(a,ts);
+        if(provider==="gate")result=await historicalFromGate(a,ts);
         if(result?.price>0){
           state.historyPriceCache[key]=result;
           saveHistoryPriceCache();
@@ -7455,6 +7537,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     if(provider==="binance")result=await historicalFromBinance(a,ts);
     else if(provider==="okx")result=await historicalFromOKX(a,ts);
     else if(provider==="bybit")result=await historicalFromBybit(a,ts);
+    else if(provider==="kucoin")result=await historicalFromKuCoin(a,ts);
+    else if(provider==="gate")result=await historicalFromGate(a,ts);
     else throw new Error("Nguồn không hỗ trợ nến 1 phút chính xác");
 
     const exactTs=Math.floor(ts/60000)*60000;
@@ -7469,11 +7553,11 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     if(!a)throw new Error(`Không có cấu hình ${symbol}`);
 
     // Mốc 07:00 ưu tiên cùng sàn chính đang dùng cho giá live của coin.
-    // Chỉ dùng nến 1 phút đúng mốc từ Binance, OKX hoặc Bybit.
+    // Chỉ dùng nến 1 phút đúng mốc từ các sàn spot hỗ trợ, không suy đoán từ giá hiện tại.
     const liveExchange=state.live?.[symbol]?.exchange;
     const order=[];
     for(const provider of [liveExchange,a.primary,...providerOrder(a)]){
-      if(!provider||!['binance','okx','bybit'].includes(provider)||order.includes(provider))continue;
+      if(!provider||!['binance','okx','bybit','kucoin','gate'].includes(provider)||order.includes(provider))continue;
       if(providerIsAvailable(a,provider))order.push(provider);
     }
 
@@ -9943,6 +10027,28 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     return {source:"Bybit",candles:(json?.result?.list||[]).map(x=>({ts:Number(x[0]),open:Number(x[1]),high:Number(x[2]),low:Number(x[3]),close:Number(x[4]),volume:Number(x[5]),confirmed:null})).sort((a,b)=>a.ts-b.ts)};
   }
 
+  async function divergenceCandlesFromExtra(symbol,timeframe,provider){
+    const asset=ASSETS[symbol],pair=asset?.[provider];
+    if(!pair)throw new Error(`Không có ${provider} pair`);
+    const intervals={
+      kucoin:{"15m":"15min","1h":"1hour","4h":"4hour","1d":"1day","1w":"1week"},
+      gate:{"15m":"15m","1h":"1h","4h":"4h","1d":"1d","1w":"7d"}
+    };
+    let rows;
+    if(provider==="kucoin"){
+      const url=`https://api.kucoin.com/api/v1/market/candles?symbol=${encodeURIComponent(pair)}&type=${intervals.kucoin[timeframe.key]}`;
+      const r=await withTimeout(url,{},18000);if(!r.ok)throw new Error("KuCoin "+r.status);
+      const j=await r.json();if(String(j?.code)!=="200000")throw new Error("KuCoin thiếu nến");
+      rows=(j.data||[]).map(x=>({ts:Number(x[0])*1000,open:Number(x[1]),close:Number(x[2]),high:Number(x[3]),low:Number(x[4]),volume:Number(x[5]),confirmed:true}));
+    }else{
+      const url=`https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=${encodeURIComponent(pair)}&interval=${intervals.gate[timeframe.key]}&limit=${timeframe.key==="1d"?370:DIVERGENCE_CANDLE_LIMIT}`;
+      const r=await withTimeout(url,{},18000);if(!r.ok)throw new Error("Gate "+r.status);
+      const j=await r.json();if(!Array.isArray(j))throw new Error("Gate thiếu nến");
+      rows=j.map(x=>({ts:Number(x[0])*1000,open:Number(x[5]),high:Number(x[3]),low:Number(x[4]),close:Number(x[2]),volume:Number(x[6]||x[1]),confirmed:true}));
+    }
+    return {source:provider==="kucoin"?"KuCoin":"Gate",candles:rows.sort((a,b)=>a.ts-b.ts)};
+  }
+
   async function fetchDivergenceSignal(symbol,timeframe){
     const asset=ASSETS[symbol],errors=[];
     for(const provider of providerOrder(asset)){
@@ -9951,6 +10057,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         if(provider==="binance")payload=await divergenceCandlesFromBinance(symbol,timeframe);
         else if(provider==="okx")payload=await divergenceCandlesFromOKX(symbol,timeframe);
         else if(provider==="bybit")payload=await divergenceCandlesFromBybit(symbol,timeframe);
+        else if(provider==="kucoin"||provider==="gate")payload=await divergenceCandlesFromExtra(symbol,timeframe,provider);
         if(payload?.candles?.length){
           if(timeframe.key==="1d")updateExchangeTrendMeta(symbol,payload.candles,payload.source);
           return analyzeDivergenceCandles(payload.candles,timeframe,payload.source);
@@ -12879,7 +12986,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     <header class="tv-chart-head">
       <div class="tv-chart-title">
         <span class="tv-chart-title-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v3m0 8v7m-2-15h4v8H5V6Zm12-3v7m0 8v6m-2-12h4v9h-4V10ZM12 5v4m0 6v4m-2-10h4v6h-4V9Z"/></svg></span>
-        <div class="tv-chart-title-copy"><strong id="tvChartTitle">Biểu đồ nến</strong><small id="tvChartSubtitle">Đang dò Binance → OKX → Bybit</small></div>
+        <div class="tv-chart-title-copy"><strong id="tvChartTitle">Biểu đồ nến</strong><small id="tvChartSubtitle">Đang dò các sàn spot</small></div>
       </div>
       <button class="tv-chart-close" type="button" data-tv-chart-close aria-label="Đóng biểu đồ">×</button>
     </header>
@@ -12906,7 +13013,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       <div class="tv-chart-loading" id="tvChartLoading"><span>Đang dò sàn giao dịch…</span></div>
     </div>
     <footer class="tv-chart-footer">
-      <span class="tv-chart-attribution">Biểu đồ dùng <a href="https://www.tradingview.com/" target="_blank" rel="noopener nofollow">Lightweight Charts™ của TradingView</a>. Tự động chọn Binance → OKX → Bybit.</span>
+      <span class="tv-chart-attribution">Biểu đồ dùng <a href="https://www.tradingview.com/" target="_blank" rel="noopener nofollow">Lightweight Charts™ của TradingView</a>. Tự động chọn Binance, OKX, Bybit, KuCoin hoặc Gate.</span>
       <a id="tvChartExternal" href="#" target="_blank" rel="noopener nofollow">Mở trên TradingView ↗</a>
     </footer>
   </section>
@@ -12927,17 +13034,19 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
 
   const LWC=window.LightweightCharts;
   const INTERVALS={
-    "5":{label:"5 phút",binance:"5m",okx:"5m",bybit:"5"},
-    "15":{label:"15 phút",binance:"15m",okx:"15m",bybit:"15"},
-    "60":{label:"1 giờ",binance:"1h",okx:"1H",bybit:"60"},
-    "240":{label:"4 giờ",binance:"4h",okx:"4H",bybit:"240"},
-    "D":{label:"1 ngày",binance:"1d",okx:"1D",bybit:"D"},
-    "W":{label:"1 tuần",binance:"1w",okx:"1W",bybit:"W"}
+    "5":{label:"5 phút",binance:"5m",okx:"5m",bybit:"5",gate:"5m",kucoin:"5min"},
+    "15":{label:"15 phút",binance:"15m",okx:"15m",bybit:"15",gate:"15m",kucoin:"15min"},
+    "60":{label:"1 giờ",binance:"1h",okx:"1H",bybit:"60",gate:"1h",kucoin:"1hour"},
+    "240":{label:"4 giờ",binance:"4h",okx:"4H",bybit:"240",gate:"4h",kucoin:"4hour"},
+    "D":{label:"1 ngày",binance:"1d",okx:"1D",bybit:"D",gate:"1d",kucoin:"1day"},
+    "W":{label:"1 tuần",binance:"1w",okx:"1W",bybit:"W",gate:"7d",kucoin:"1week"}
   };
   const EXCHANGES={
     binance:{label:"Binance",prefix:"BINANCE"},
     okx:{label:"OKX",prefix:"OKX"},
-    bybit:{label:"Bybit",prefix:"BYBIT"}
+    bybit:{label:"Bybit",prefix:"BYBIT"},
+    gate:{label:"Gate",prefix:"GATEIO"},
+    kucoin:{label:"KuCoin",prefix:"KUCOIN"}
   };
   const EMA_COLORS={ema10:"#F0B90B",ema20:"#00C2FF",ema50:"#A855F7",ema200:"#EAECEF"};
   const TV_MARKETS={
@@ -12979,7 +13088,9 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     XPL:{binance:"XPLUSDT",okx:"XPL-USDT",bybit:"XPLUSDT"},
     SKY:{binance:"SKYUSDT",okx:"SKY-USDT",bybit:"SKYUSDT"},
     CARDS:{binance:null,okx:"CARDS-USDT",bybit:null},
-    WLFI:{binance:"WLFIUSDT",okx:"WLFI-USDT",bybit:"WLFIUSDT"}
+    WLFI:{binance:"WLFIUSDT",okx:"WLFI-USDT",bybit:"WLFIUSDT"},
+    WBT:{gate:"WBT_USDT"},KCS:{kucoin:"KCS-USDT",gate:"KCS_USDT"},GT:{gate:"GT_USDT"},HTX:{kucoin:"HTX-USDT",gate:"HTX_USDT"},
+    BGB:{gate:"BGB_USDT"},MX:{gate:"MX_USDT"},LEO:{gate:"LEO_USDT"},WOO:{binance:"WOOUSDT",gate:"WOO_USDT"}
   };
 
   const GRAM_REBRAND_TS=Date.UTC(2026,5,17,10,0,0);
@@ -13012,14 +13123,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     try{
       if(typeof ASSETS!=="undefined"&&ASSETS?.[symbol]){
         const asset=ASSETS[symbol];
-        return {binance:asset.binance??fallback.binance,okx:asset.okx??fallback.okx,bybit:asset.bybit??fallback.bybit};
+        return {binance:asset.binance??fallback.binance,okx:asset.okx??fallback.okx,bybit:asset.bybit??fallback.bybit,gate:asset.gate??fallback.gate,kucoin:asset.kucoin??fallback.kucoin};
       }
     }catch(_){/* dashboard data is intentionally optional */}
     return fallback;
   }
   function candidatesFor(symbol){
     const asset=assetMarkets(symbol);
-    return ["binance","okx","bybit"].map(provider=>{
+    return ["binance","okx","bybit","kucoin","gate"].map(provider=>{
       const rawPair=asset[provider]||null;
       const meta=EXCHANGES[provider];
       return rawPair?{provider,exchange:meta.label,prefix:meta.prefix,rawPair,pair:normalizePair(rawPair),tvSymbol:`${meta.prefix}:${normalizePair(rawPair)}`}:null;
@@ -13062,6 +13173,16 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       const json=await fetchJson(`https://api.bybit.com/v5/market/kline?category=spot&symbol=${encodeURIComponent(candidate.rawPair)}&interval=${encodeURIComponent(tf.bybit)}&limit=${Math.min(limit,1000)}`);
       if(Number(json?.retCode)!==0)throw new Error(json?.retMsg||"Bybit không trả dữ liệu nến");
       return cleanCandles((json?.result?.list||[]).map(row=>({ts:row[0],open:row[1],high:row[2],low:row[3],close:row[4],volume:row[5]})));
+    }
+    if(candidate.provider==="kucoin"){
+      const json=await fetchJson(`https://api.kucoin.com/api/v1/market/candles?symbol=${encodeURIComponent(candidate.rawPair)}&type=${encodeURIComponent(tf.kucoin)}`);
+      if(String(json?.code)!=="200000"||!Array.isArray(json.data))throw new Error("KuCoin không trả dữ liệu nến");
+      return cleanCandles(json.data.map(row=>({ts:Number(row[0])*1000,open:row[1],close:row[2],high:row[3],low:row[4],volume:row[5]}))).slice(-limit);
+    }
+    if(candidate.provider==="gate"){
+      const json=await fetchJson(`https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=${encodeURIComponent(candidate.rawPair)}&interval=${encodeURIComponent(tf.gate)}&limit=${Math.min(limit,1000)}`);
+      if(!Array.isArray(json))throw new Error("Gate không trả dữ liệu nến");
+      return cleanCandles(json.map(row=>({ts:Number(row[0])*1000,open:row[5],high:row[3],low:row[4],close:row[2],volume:row[6]||row[1]})));
     }
     throw new Error("Sàn chưa được hỗ trợ");
   }
@@ -13415,7 +13536,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     const serial=++loadSerial;
     if(!silent)showLoading(`Đang dò ${activeSymbol} trên Binance → OKX → Bybit…`);
     title.textContent=`${activeSymbol} · Biểu đồ nến`;
-    subtitle.textContent=`Đang dò Binance → OKX → Bybit · ${INTERVALS[activeInterval]?.label||activeInterval}`;
+    subtitle.textContent=`Đang dò các sàn spot · ${INTERVALS[activeInterval]?.label||activeInterval}`;
     external.href="#";
     updateControls();
     try{
