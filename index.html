@@ -5098,7 +5098,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     historyLoading:false,historyPriceCache:{},sheetRefreshTimer:null,lastSheetSync:null,
     sheetSyncPromise:null,historyBuildRevision:0,historyBuildPending:false,tradeFingerprint:null,
     holdingEntry:{key:"",status:"empty",price:null,source:"",timestamp:null,error:""},
-    historyChartData:[],historyButtonBaselines:{},historyButtonLoading:false,
+    historyChartData:[],historyChartSymbol:"",historySelectionToken:0,historyButtonBaselines:{},historyButtonLoading:false,
     historyMilestoneMode:(()=>{const value=localStorage.getItem(HISTORY_MILESTONE_MODE_KEY);return ["pre","latest"].includes(value)?value:"pre"})(),
     historyBaselineCache:{},historyMilestoneLoadToken:0,allEquivalentCache:{},equivalentLoading:false,
     rebuyExpandedSymbol:localStorage.getItem('millionaireRebuyExpandedV1')||'',rebuyRenderSignature:'',
@@ -5653,7 +5653,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     const rankedSymbols=visibleHistorySymbols.map((symbol,originalIndex)=>{
       const {pct,firstQty,currentQty}=quantityGrowthFromFirst(symbol);
       const delta=Number.isFinite(firstQty)&&firstQty>0&&Number.isFinite(currentQty)?currentQty-firstQty:null;
-      return {symbol,pct,delta,originalIndex,isCurrentHolding:symbol===latest?.buyCoin};
+      return {symbol,pct,delta,currentQty,estimated:Boolean(baselines[symbol]?.estimated),originalIndex,isCurrentHolding:symbol===latest?.buyCoin};
     }).sort((a,b)=>{
       const aValid=Number.isFinite(a.pct);
       const bValid=Number.isFinite(b.pct);
@@ -5667,14 +5667,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     });
 
     const milestoneTitle=historyMilestoneContext().title;
-    const chipsHtml=rankedSymbols.map(({symbol,pct,delta,isCurrentHolding})=>{
+    const chipsHtml=rankedSymbols.map(({symbol,pct,delta,currentQty,estimated,isCurrentHolding})=>{
       const tone=Number.isFinite(pct)?(pct>0?'up':pct<0?'down':'flat'):'neutral';
       const selected=symbol===state.historyBenchmark?'selected':'';
       const btcSpecial=symbol==='BTC'?'btc-special':'';
       const holdingClass=isCurrentHolding?'current-holding':'';
-      const pctText=Number.isFinite(pct)?`${pct>0?'+':''}${pct.toFixed(2)}%`:(state.historyButtonLoading?'...':'—');
-      const deltaText=Number.isFinite(delta)?formatQuantityDelta(delta):'—';
-      return `<button class="history-coin-chip ${tone} ${selected} ${btcSpecial} ${holdingClass}" data-history-chip="${symbol}" type="button" title="${isCurrentHolding?'Coin đang nắm giữ · ':''}${milestoneTitle}" ${state.historyLoading?'disabled':''}>
+      const pctText=Number.isFinite(pct)?`${estimated?"≈ ":""}${pct>0?'+':''}${pct.toFixed(2)}%`:(state.historyButtonLoading?'...':'—');
+      const deltaText=Number.isFinite(delta)?formatQuantityDelta(delta):Number.isFinite(currentQty)?`≈ ${formatQty(currentQty)} ${symbol}`:'—';
+      return `<button class="history-coin-chip ${tone} ${selected} ${btcSpecial} ${holdingClass}" data-history-chip="${symbol}" type="button" title="${isCurrentHolding?'Coin đang nắm giữ · ':''}${milestoneTitle}${estimated?' · Giá mốc CoinGecko gần nhất, chỉ ước tính':!Number.isFinite(pct)?' · Thiếu giá mốc chính xác':''}">
         <span class="chip-copy"><strong>${symbol}</strong><small>${pctText}<em>${deltaText}</em></small></span>
       </button>`;
     }).join('');
@@ -5743,7 +5743,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
               firstPrice:info?.price||null,
               baselineCapital,
               timestamp:context.ts,
-              mode:context.mode
+              mode:context.mode,estimated:Boolean(info?.estimated),source:info?.source||""
             };
           }catch(error){
             baselines[symbol]={firstQty:null,firstPrice:null,baselineCapital,timestamp:context.ts,mode:context.mode,error:error?.message||String(error)};
@@ -6343,6 +6343,50 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     }
   }
 
+  const EXCHANGE_TOKEN_CG_IDS={KCS:"kucoin-shares",GT:"gatechain-token",HTX:"htx-dao",BGB:"bitget-token",MX:"mx-token",LEO:"leo-token",WBT:"whitebit",WOO:"woo-network"};
+  const EXCHANGE_TOKEN_SYMBOLS=new Set(Object.keys(EXCHANGE_TOKEN_CG_IDS));
+  // Individual ticker requests when the bulk response is missing, slow or blocked.
+  async function fetchExchangeSpotFallback(){
+    const missing=trackedSymbols.filter(symbol=>EXCHANGE_TOKEN_SYMBOLS.has(symbol)&&
+      (!state.live[symbol]?.price||Date.now()-Number(state.live[symbol].receivedAt)>90000));
+    if(!missing.length)return;
+    await mapLimit(missing,3,async symbol=>{
+      const a=ASSETS[symbol];
+      const candidates=[];
+      if(a.gate)candidates.push({exchange:"gate",pair:a.gate,url:`https://api.gateio.ws/api/v4/spot/tickers?currency_pair=${encodeURIComponent(a.gate)}`});
+      if(a.kucoin)candidates.push({exchange:"kucoin",pair:a.kucoin,url:`https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=${encodeURIComponent(a.kucoin)}`});
+      for(const candidate of candidates){
+        try{
+          const response=await withTimeout(candidate.url,{},9000);
+          if(!response.ok)continue;
+          const json=await response.json();
+          const row=candidate.exchange==="gate"?(Array.isArray(json)?json.find(x=>x.currency_pair===candidate.pair):null):json?.data;
+          const price=Number(candidate.exchange==="gate"?row?.last:row?.price);
+          if(!(price>0))continue;
+          acceptLive(symbol,{price,exchange:candidate.exchange,source:candidate.exchange==="gate"?"Gate spot":"KuCoin spot",exchangeTs:Date.now()});
+          return;
+        }catch(_){/* Try the next independent market. */}
+      }
+    });
+  }
+
+  async function fetchExchangeTokenCoinGeckoPrices(){
+    const candidates=trackedSymbols.filter(s=>EXCHANGE_TOKEN_SYMBOLS.has(s)&&
+      (!state.live[s]?.price||Date.now()-Number(state.live[s].receivedAt)>90000));
+    if(!candidates.length)return;
+    const ids=[...new Set(candidates.map(s=>EXCHANGE_TOKEN_CG_IDS[s]))];
+    const url=`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids.join(','))}&vs_currencies=usd&include_last_updated_at=true`;
+    const response=await withTimeout(url,{cache:"no-store"},14000);
+    if(!response.ok)throw new Error(`CoinGecko price ${response.status}`);
+    const payload=await response.json();
+    for(const symbol of candidates){
+      const row=payload?.[EXCHANGE_TOKEN_CG_IDS[symbol]],price=Number(row?.usd);
+      if(!(price>0))continue;
+      const updatedAt=Number(row?.last_updated_at)>0?Number(row.last_updated_at)*1000:Date.now();
+      acceptLive(symbol,{price,exchange:"coingecko",source:"CoinGecko · giá tham chiếu",exchangeTs:updatedAt});
+    }
+  }
+
   let coinGeckoFundamentalsLastFetch=0;
   const COINGECKO_FUNDAMENTALS_INTERVAL=5*60*1000;
   const COINGECKO_MARKET_CACHE_KEY="millionaireCoinGeckoMarketV13_14coin";
@@ -6857,6 +6901,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       fetchBybitREST().catch(e=>errors.push(e.message)),
       fetchKuCoinREST().catch(e=>console.warn(e.message||e)),
       fetchGateREST().catch(e=>console.warn(e.message||e)),
+      fetchExchangeSpotFallback().catch(e=>console.warn(e.message||e)),
+      fetchExchangeTokenCoinGeckoPrices().catch(e=>console.warn(e.message||e)),
       fetchCoinGeckoFundamentals(force).catch(e=>console.warn(e.message||e)),
       fetchProtocolRevenue(force).catch(e=>console.warn(e.message||e))
     ]);
@@ -7481,6 +7527,24 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     return {price:Number(candle[5]),source:"Gate 1m · đúng mốc",exchange:"gate",ts:start};
   }
 
+  async function historicalCoinGeckoReference(symbol,ts){
+    const id=EXCHANGE_TOKEN_CG_IDS[symbol];
+    if(!id)throw new Error("CoinGecko không có định danh đáng tin cho coin này");
+    const center=Math.floor(ts/1000);
+    const from=center-6*3600,to=center+6*3600;
+    const url=`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(id)}/market_chart/range?vs_currency=usd&from=${from}&to=${to}`;
+    const response=await withTimeout(url,{cache:"no-store"},17000);
+    if(!response.ok)throw new Error(`CoinGecko lịch sử ${response.status}`);
+    const payload=await response.json();
+    const data=(payload?.prices||[]).filter(row=>Array.isArray(row)&&Number(row[0])>0&&Number(row[1])>0);
+    if(!data.length)throw new Error("CoinGecko thiếu dữ liệu lịch sử");
+    data.sort((a,b)=>Math.abs(Number(a[0])-ts)-Math.abs(Number(b[0])-ts));
+    const nearest=data[0];
+    // No fabricated 1-minute quote: up to 2h temporal mismatch is a clearly marked estimate.
+    if(Math.abs(Number(nearest[0])-ts)>2*3600000)throw new Error("CoinGecko không có giá đủ gần mốc");
+    return {price:Number(nearest[1]),source:"CoinGecko · giá mốc gần nhất (ước tính)",exchange:"coingecko",ts:Number(nearest[0]),estimated:true,requestedMinute:Math.floor(ts/60000)*60000};
+  }
+
   async function getHistoricalPrice(symbol,ts){
     symbol=String(symbol||"").toUpperCase();
     if(symbol==="USDT"||symbol==="USDC")return {price:1,source:symbol,ts};
@@ -7489,7 +7553,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
 
     const key=historyCacheKey(symbol,ts);
     const cached=state.historyPriceCache[key];
-    if(cached?.price>0&&Number(cached.ts)===Math.floor(ts/60000)*60000)return cached;
+    if(cached?.price>0&&(Number(cached.ts)===Math.floor(ts/60000)*60000||(cached.estimated&&Number(cached.requestedMinute)===Math.floor(ts/60000)*60000)))return cached;
     if(cached)delete state.historyPriceCache[key];
 
     let lastError;
@@ -7509,7 +7573,17 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       }catch(e){lastError=e}
     }
 
-    throw lastError||new Error(`Không có giá lịch sử trên Binance, OKX hoặc Bybit cho ${symbol}`);
+    if(EXCHANGE_TOKEN_SYMBOLS.has(symbol)){
+      try{
+        const estimate=await historicalCoinGeckoReference(symbol,ts);
+        state.historyPriceCache[key]=estimate;
+        saveHistoryPriceCache();
+        return estimate;
+      }catch(estimateError){
+        throw new Error(`Không có giá mốc chính xác hoặc tham chiếu cho ${symbol}: ${lastError?.message||"sàn spot thiếu nến"} · ${estimateError.message}`);
+      }
+    }
+    throw lastError||new Error(`Không có giá lịch sử cho ${symbol}`);
   }
 
   function daily7amCacheRead(expectedTs){
@@ -7994,7 +8068,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     updateHistoryChartLatency();
     const canvas=$("historyChart");
     if(!canvas)return;
-    const historical=[...(state.historyChartData||[])];
+    // Chart data belongs exclusively to its coin; never pair old OKB points with the selected GT.
+    const historical=state.historyChartSymbol===state.historyBenchmark?[...(state.historyChartData||[])]:[];
     const rect=canvas.getBoundingClientRect();
     if(rect.width<10||rect.height<10)return;
 
@@ -8026,6 +8101,10 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     }
 
     const firstQty=historical[0]?.qty;
+    if(!historical.length){
+      $("historyHolding").textContent="—";
+      $("historyHoldingInfo").textContent="Chưa có giá lịch sử đủ chính xác";
+    }
     const compareQty=Number.isFinite(currentQty)?currentQty:historical[historical.length-1]?.qty;
     const pct=firstQty>0&&Number.isFinite(compareQty)?(compareQty/firstQty-1)*100:null;
     const directionColor=Number.isFinite(pct)&&pct<0?red:green;
@@ -8084,7 +8163,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     const points=(state.tradeRows||[]).map(trade=>{
       const snapshot=byKey.get(tradeKey(trade));
       let qty=Number.isFinite(snapshot?.equivalentQty)&&snapshot.equivalentQty>0?snapshot.equivalentQty:null;
-      let estimated=false;
+      let estimated=Boolean(snapshot?.benchmarkPrice?.estimated||snapshot?.holdingPrice?.estimated||snapshot?.sellPrice?.estimated);
       if(!(qty>0)&&trade.buyCoin===benchmark&&Number.isFinite(trade.buyQty)&&trade.buyQty>0){
         qty=trade.buyQty;
       }else if(!(qty>0)&&trade.sellCoin===benchmark&&Number.isFinite(trade.sellQty)&&trade.sellQty>0){
@@ -8122,6 +8201,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
 
   function renderTradeHistory(snapshots,benchmark,loading=false){
     if(!isActiveSymbol(benchmark)||state.historyBenchmark!==benchmark)return;
+    state.historyChartSymbol=benchmark;
     const series=completeHistorySeries(snapshots,benchmark);
     $("historyTradeCount").textContent=state.tradeRows.length||"0";
     $("historySyncInfo").textContent=state.lastSheetSync
@@ -8131,13 +8211,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     $("historyVsPreviousInfo").textContent="—";
     if(!series.length){
       state.historyChartData=[];
+      $("historyChartTitle").textContent=`Số lượng ${benchmark}`;
       $("historyHolding").textContent="—";$("historyEquivalent").textContent="—";$("historyVsFirst").textContent="—";
       drawHistoryChart();return;
     }
     const first=series[0];
     state.historyChartData=series.map(point=>({...point,index:point.qty/first.qty*100}));
     $("historyChartTitle").textContent=`Số lượng ${benchmark}`;
-    $("historyChartSubtitle").textContent=`Hiển thị đủ mọi lần giao dịch trên Sheet; điểm cuối là sức mua live.`;
+    $("historyChartSubtitle").textContent=series.some(point=>point.estimated)?"Có điểm giá ước tính/nội suy; điểm cuối là sức mua live.":"Theo các mốc giao dịch trên Sheet; điểm cuối là sức mua live.";
     $("chartFirstInfo").textContent=`Lần đầu: ${formatQtyExact(first.qty)} ${benchmark}`;
     requestAnimationFrame(drawHistoryChart);
     renderHistoryBenchmarkButtons();
@@ -8504,22 +8585,33 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
   }
 
   async function setHistoryBenchmark(symbol){
-    if(!isActiveSymbol(symbol)||state.historyLoading)return;
+    if(!isActiveSymbol(symbol))return;
+    const token=++state.historySelectionToken;
     state.historyBenchmark=symbol;
+    // Clear the old coin immediately, before any awaited network request.
+    state.historyChartSymbol="";
+    state.historyChartData=[];
+    $("historyChartTitle").textContent=`Số lượng ${symbol}`;
+    $("chartFirstInfo").textContent="Đang lấy dữ liệu đúng mã coin…";
     updateHistoryChartLatency();
+    drawHistoryChart();
     localStorage.setItem(HISTORY_BENCHMARK_KEY,symbol);
     $("historyBenchmark").value=symbol;
-    renderHistoryBenchmarkButtons();
     state.historyLoading=true;
-    $("historyBenchmark").disabled=true;
+    renderHistoryBenchmarkButtons();
     try{
-      state.tradeSnapshots=await buildTradeSnapshots(state.tradeRows,symbol,(partial,b,l)=>renderTradeHistory(partial,b,l));
-      renderTradeHistory(state.tradeSnapshots,symbol,false);
+      const snapshots=await buildTradeSnapshots(state.tradeRows,symbol,(partial,b,l)=>{
+        if(token===state.historySelectionToken&&state.historyBenchmark===b)renderTradeHistory(partial,b,l);
+      });
+      if(token!==state.historySelectionToken||state.historyBenchmark!==symbol)return;
+      state.tradeSnapshots=snapshots;
+      renderTradeHistory(snapshots,symbol,false);
       await loadAllEquivalentsForSelectedTrade();
     }finally{
-      state.historyLoading=false;
-      $("historyBenchmark").disabled=false;
-      renderHistoryBenchmarkButtons();
+      if(token===state.historySelectionToken){
+        state.historyLoading=false;
+        renderHistoryBenchmarkButtons();
+      }
     }
   }
 
