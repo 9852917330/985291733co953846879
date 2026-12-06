@@ -4751,14 +4751,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
   const ANCHOR_SETTINGS_KEY = "crypto100AnchorSettings_v3";
   const REST_INTERVAL = 30_000;
   const PRIMARY_STALE_MS = 10_000;
-  const ANCHOR_KEY_PREFIX = "fullCapitalAnchor_v51_14coin_";
+  const ANCHOR_KEY_PREFIX = "fullCapitalAnchor_v68_verified_";
   const ICON_KEY = "fullCapitalIcons_v40_cg";
   const SHEET_ID = "1oXTD35cnMZEeiGX9oQ4XepH7jWCNilHIXfNHLnrjXs0";
   const SHEET_NAME = "Trang tính1";
   const SHEET_REFRESH_MS = 30_000;
-  const HISTORY_PRICE_CACHE_KEY = "cryptoTradeHistoryPriceCache_v8_gram_direct";
+  const HISTORY_PRICE_CACHE_KEY = "cryptoTradeHistoryPriceCache_v68_multi_source";
   const HISTORY_ROWS_BACKUP_KEY = "cryptoTradeHistoryRowsBackup_v1"; // Giữ bản sao lịch sử theo trình duyệt, không xóa khi Sheet lỗi.
-  const DAILY_7AM_CACHE_KEY = "cryptoDaily7amCache_v22_14coin";
+  const DAILY_7AM_CACHE_KEY = "cryptoDaily7amCache_v68_multi_source";
   const HISTORY_BENCHMARK_KEY = "cryptoTradeHistoryBenchmark_v2";
   const HISTORY_MILESTONE_MODE_KEY = "cryptoQuantityMilestoneMode_v1";
   const HISTORY_SELECTED_TRADE_KEY = "cryptoTradeHistorySelectedTrade_v2";
@@ -5080,7 +5080,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
   const state = {
     live:{},anchor:{prices:{},sources:{},capturedAt:{}},icons:{},marketMeta:{},coingeckoResolvedIds:{},
     revenue:{bySymbol:{},loading:false,lastFetch:0,error:"",source:"DefiLlama · dailyRevenue"},
-    daily7am:{ts:null,prices:{},sources:{},exchanges:{},capturedAt:{},errors:{},loading:false,retryTimer:null},
+    daily7am:{ts:null,prices:{},sources:{},exchanges:{},capturedAt:{},estimated:{},errors:{},loading:false,retryTimer:null},
     divergence:{signals:{},loading:false,loaded:0,total:0,errors:[],lastRun:0},
     qualitySelected:null,
     anchorAutoLatest:true,anchorLatestTradeKey:"",selectedAnchorTradeKey:"",
@@ -7071,23 +7071,46 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
 
 
   async function fetchOneAnchor(symbol,anchorTs){
-    const a=ASSETS[symbol],order=providerOrder(a);
+    const a=ASSETS[symbol];
+    if(!a)throw new Error(`Không có cấu hình ${symbol}`);
     let lastError=null;
-    for(const provider of order){
+    // Giới hạn số provider; thử tối đa 3 sàn hợp lệ song song, không tuần tự hàng phút.
+    const providers=providerOrder(a).filter(p=>p!=="coingecko"&&pairFor(a,p)&&
+      (!["bitget","mexc","bitfinex"].includes(p)||NATIVE_EXCHANGE_MARKETS[symbol]?.provider===p)).slice(0,3);
+    const exactTasks=providers.map(async provider=>{
+      let result=null;
+      if(provider==="binance")result=await historicalFromBinance(a,anchorTs);
+      else if(provider==="okx")result=await historicalFromOKX(a,anchorTs);
+      else if(provider==="bybit")result=await historicalFromBybit(a,anchorTs);
+      else if(provider==="kucoin")result=await historicalFromKuCoin(a,anchorTs);
+      else if(provider==="gate")result=await historicalFromGate(a,anchorTs);
+      else if(["bitget","mexc","bitfinex"].includes(provider))result=await historicalFromNativeExchange(symbol,anchorTs);
+      const expected=Math.floor(anchorTs/60000)*60000;
+      if(!(result?.price>0)||Number(result.ts)!==expected||result.estimated)throw new Error(`${provider} không có nến chính xác`);
+      return result;
+    });
+    if(exactTasks.length){
       try{
-        if(provider==="binance")return await anchorFromBinance(a,anchorTs);
-        if(provider==="okx")return await anchorFromOKX(a,anchorTs);
-        if(provider==="bybit")return await anchorFromBybit(a,anchorTs);
-        if(provider==="kucoin")return await historicalFromKuCoin(a,anchorTs);
-        if(provider==="gate")return await historicalFromGate(a,anchorTs);
+        const result=await Promise.any(exactTasks);
+        const cacheKey=historyCacheKey(symbol,anchorTs);
+        state.historyPriceCache[cacheKey]=result;
+        saveHistoryPriceCache();
+        return result;
       }catch(error){lastError=error}
     }
-    throw lastError||new Error(`Không có giá mốc trên Binance, OKX hoặc Bybit cho ${symbol}`);
+    // Khi chưa có nến đúng phút, nhận giá tham chiếu CÓ kiểm tra timestamp.
+    const cache=state.historyPriceCache[historyCacheKey(symbol,anchorTs)];
+    if(cache?.estimated&&cache.price>0&&cache.requestedMinute===Math.floor(anchorTs/60000)*60000&&
+       Math.abs(cache.ts-anchorTs)<=HIST_REF_TOLERANCE_MS)return cache;
+    try{return await historicalFromDefiLlama(symbol,anchorTs)}catch(error){lastError=error}
+    try{return await historicalCoinGeckoReference(symbol,anchorTs)}catch(error){lastError=error}
+    throw lastError||new Error(`Không có giá mốc cho ${symbol}`);
   }
 
   // Chỉ ghi giá đúng đúng một mốc (symbol, phút). Mốc mới không bị kết quả cũ ghi đè.
   async function fetchAnchorPrices(force=false){
     const requestedTs=state.anchorTs;
+    if(!(requestedTs>0))return;
     if(state.anchorLoading&&state.anchorLoadingTs===requestedTs&&!force)return;
     const requestId=++state.anchorRequestId;
     state.anchorLoading=true;
@@ -7099,13 +7122,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       try{
         const cached=JSON.parse(localStorage.getItem(ANCHOR_KEY_PREFIX+requestedTs)||"null");
         if(cached?.prices&&Object.keys(cached.prices).length){
-          const clean={prices:{},sources:{},capturedAt:{}};
+          const clean={prices:{},sources:{},capturedAt:{},estimated:{},actualTs:{}};
           for(const [symbol,price] of Object.entries(cached.prices)){
-            // Cache v55 có thể chứa nhầm giá các phút khác. Không nhận nếu không có dấu phút chính xác.
             if(Number(cached.capturedAt?.[symbol])!==requestedTs||!(Number(price)>0))continue;
             clean.prices[symbol]=Number(price);
-            clean.sources[symbol]=cached.sources?.[symbol]||"Nến 1m trong cache";
+            clean.sources[symbol]=cached.sources?.[symbol]||"Nến 1m từ cache";
             clean.capturedAt[symbol]=requestedTs;
+            clean.estimated[symbol]=Boolean(cached.estimated?.[symbol]);
+            clean.actualTs[symbol]=Number(cached.actualTs?.[symbol])||requestedTs;
           }
           state.anchor=clean;
           scheduleRender();
@@ -7113,42 +7137,71 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       }catch(_){}
     }
     const anchorData=state.anchor;
+    anchorData.estimated=anchorData.estimated||{};
+    anchorData.actualTs=anchorData.actualTs||{};
     const isCurrent=()=>state.anchorRequestId===requestId&&state.anchorTs===requestedTs&&state.anchor===anchorData;
     const missing=force?[...symbols]:symbols.filter(symbol=>!(Number(anchorData.prices?.[symbol])>0));
     const failed=[];
+    const save=()=>{try{localStorage.setItem(ANCHOR_KEY_PREFIX+requestedTs,JSON.stringify(anchorData))}catch(_){}};
+    const accept=(symbol,result)=>{
+      if(!isCurrent()||!(result?.price>0))return false;
+      const exact=Math.floor(requestedTs/60000)*60000;
+      if(result.estimated){
+        if(Number(result.requestedMinute)!==exact||Math.abs(Number(result.ts)-requestedTs)>HIST_REF_TOLERANCE_MS)return false;
+        if(anchorData.prices[symbol]>0&&!anchorData.estimated[symbol])return false;
+      }else if(Number(result.ts)!==exact)return false;
+      if(result.estimated&&anchorData.prices[symbol]>0&&anchorData.estimated[symbol]&&
+         Math.abs(Number(anchorData.actualTs[symbol])-requestedTs)<=Math.abs(Number(result.ts)-requestedTs))return false;
+      anchorData.prices[symbol]=Number(result.price);
+      anchorData.sources[symbol]=result.source||"Giá tham chiếu";
+      anchorData.capturedAt[symbol]=requestedTs; // mốc yêu cầu; không phải timestamp nến ước tính
+      anchorData.actualTs[symbol]=Number(result.ts)||requestedTs;
+      anchorData.estimated[symbol]=Boolean(result.estimated);
+      save();scheduleRender();
+      return true;
+    };
+    // Bulk reference chạy song song: nếu nguồn nến từng coin chậm, dashboard vẫn có giá mốc ≈.
+    const bulkPromise=fetchBatchHistoricalReferences(missing,requestedTs).then(bySymbol=>{
+      if(!isCurrent())return;
+      for(const [symbol,estimate] of Object.entries(bySymbol)){
+        const previousDelta=Math.abs(Number(anchorData.actualTs[symbol])-requestedTs);
+        const incomingDelta=Math.abs(Number(estimate.ts)-requestedTs);
+        if(!anchorData.prices[symbol]||(anchorData.estimated[symbol]&&
+            (!Number.isFinite(previousDelta)||incomingDelta<previousDelta))){
+          accept(symbol,estimate);
+          const key=historyCacheKey(symbol,requestedTs);
+          if(!state.historyPriceCache[key]?.price){state.historyPriceCache[key]=estimate}
+        }
+      }
+      saveHistoryPriceCache();
+    }).catch(()=>{});
     try{
-      for(let i=0;i<missing.length;i+=4){
+      for(let i=0;i<missing.length;i+=5){
         if(!isCurrent())return;
-        const batch=missing.slice(i,i+4);
+        const batch=missing.slice(i,i+5);
         const settled=await Promise.allSettled(batch.map(symbol=>fetchOneAnchor(symbol,requestedTs)));
         if(!isCurrent())return;
         settled.forEach((result,k)=>{
           const symbol=batch[k];
-          if(result.status==="fulfilled"&&Number(result.value?.ts)===requestedTs&&result.value.price>0){
-            anchorData.prices[symbol]=result.value.price;
-            anchorData.sources[symbol]=result.value.source;
-            anchorData.capturedAt[symbol]=requestedTs;
-          }else failed.push(symbol);
+          if(result.status==="fulfilled"){if(!accept(symbol,result.value))failed.push(symbol)}
+          else if(!(Number(anchorData.prices[symbol])>0))failed.push(symbol);
         });
-        try{localStorage.setItem(ANCHOR_KEY_PREFIX+requestedTs,JSON.stringify(anchorData))}catch(_){}
-        scheduleRender();
-        await new Promise(resolve=>setTimeout(resolve,180));
+        await new Promise(resolve=>setTimeout(resolve,100));
       }
+      await bulkPromise;
     }finally{
       if(isCurrent()){
-        state.anchorLoading=false;
-        state.anchorLoadingTs=null;
+        state.anchorLoading=false;state.anchorLoadingTs=null;
         $("reloadAnchorBtn").disabled=false;$("applyAnchorBtn").disabled=false;
         $("anchorTradeSelect").disabled=!state.tradeRows.length;
         $("firstAnchorBtn").disabled=!state.tradeRows.length;
-        if(failed.length)showError(`Thiếu đúng nến 1 phút tại ${formatAnchorLabel()} cho: ${failed.join(", ")}. Không sử dụng giá từ phút khác.`);
+        const unresolved=symbols.filter(symbol=>!(Number(anchorData.prices[symbol])>0));
+        if(unresolved.length)showError(`Thiếu giá mốc có kiểm chứng cho: ${unresolved.join(", ")}. Không tự thay bằng giá hiện tại.`);
         else showError("");
         scheduleRender();
       }
     }
   }
-
-
 
   function showHistoryError(text){
     $("historyError").textContent=text;
@@ -7634,7 +7687,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
   }
 
   async function historicalCoinGeckoReference(symbol,ts){
-    const id=EXCHANGE_TOKEN_CG_IDS[symbol];
+    const id=ASSETS[symbol]?.cg||EXCHANGE_TOKEN_CG_IDS[symbol];
     if(!id)throw new Error("CoinGecko không có định danh đáng tin cho coin này");
     const center=Math.floor(ts/1000);
     const from=center-6*3600,to=center+6*3600;
@@ -7651,6 +7704,55 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     return {price:Number(nearest[1]),source:"CoinGecko · giá mốc gần nhất (ước tính)",exchange:"coingecko",ts:Number(nearest[0]),estimated:true,requestedMinute:Math.floor(ts/60000)*60000};
   }
 
+  // DefiLlama supplies independent historical token quotes with a separate timestamp.
+  // They are REFERENCE quotes, never identical to an exact 1m exchange execution price.
+  const HIST_REF_TOLERANCE_MS=3*60*60*1000;
+  function verifiedHistoricalReference(symbol,ts,row,provider){
+    const price=Number(row?.price),quotedTs=Number(row?.timestamp)*1000;
+    const confidence=row?.confidence==null?null:Number(row.confidence);
+    const minute=Math.floor(ts/60000)*60000;
+    if(!(price>0)||!Number.isFinite(quotedTs)||quotedTs<=0||
+       Math.abs(quotedTs-ts)>HIST_REF_TOLERANCE_MS||
+       (confidence!=null&&(!Number.isFinite(confidence)||confidence<0.3)))return null;
+    return {price,source:`${provider} · giá lịch sử gần mốc (≈, ${Math.round(Math.abs(quotedTs-ts)/60000)} phút)`,
+      exchange:provider.toLowerCase(),ts:quotedTs,estimated:true,requestedMinute:minute};
+  }
+  async function historicalFromDefiLlama(symbol,ts){
+    const id=ASSETS[symbol]?.cg;
+    if(!id)throw new Error(`Không có CoinGecko id chính xác của ${symbol}`);
+    const key=`coingecko:${id}`;
+    const seconds=Math.floor(ts/1000);
+    const url=`https://coins.llama.fi/prices/historical/${seconds}/${encodeURIComponent(key)}?searchWidth=6h`;
+    const response=await withTimeout(url,{cache:"no-store"},10500);
+    if(!response.ok)throw new Error(`DefiLlama HTTP ${response.status}`);
+    const data=await response.json();
+    const result=verifiedHistoricalReference(symbol,ts,data?.coins?.[key],"DefiLlama");
+    if(!result)throw new Error(`DefiLlama không có giá ${symbol} đủ gần mốc`);
+    return result;
+  }
+  // One historical request per chunk for 40 coins; dramatically reduces requests/rate limits.
+  async function fetchBatchHistoricalReferences(symbolList,ts){
+    const ids=[...new Set(symbolList.map(symbol=>ASSETS[symbol]?.cg).filter(Boolean))];
+    const out={};
+    for(let i=0;i<ids.length;i+=40){
+      const page=ids.slice(i,i+40);
+      try{
+        const names=page.map(id=>`coingecko:${id}`).join(',');
+        const url=`https://coins.llama.fi/prices/historical/${Math.floor(ts/1000)}/${names}?searchWidth=6h`;
+        const response=await withTimeout(url,{cache:"no-store"},12500);
+        if(!response.ok)continue;
+        const payload=await response.json();
+        for(const symbol of symbolList){
+          const id=ASSETS[symbol]?.cg;
+          if(!id||!page.includes(id))continue;
+          const result=verifiedHistoricalReference(symbol,ts,payload?.coins?.[`coingecko:${id}`],"DefiLlama");
+          if(result)out[symbol]=result;
+        }
+      }catch(_){/* exchange spot and CoinGecko fallback remain available. */}
+    }
+    return out;
+  }
+
   async function getHistoricalPrice(symbol,ts){
     symbol=String(symbol||"").toUpperCase();
     if(symbol==="USDT"||symbol==="USDC")return {price:1,source:symbol,ts};
@@ -7659,38 +7761,43 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
 
     const key=historyCacheKey(symbol,ts);
     const cached=state.historyPriceCache[key];
-    if(cached?.price>0&&(Number(cached.ts)===Math.floor(ts/60000)*60000||(cached.estimated&&Number(cached.requestedMinute)===Math.floor(ts/60000)*60000)))return cached;
+    if(cached?.price>0&&(Number(cached.ts)===Math.floor(ts/60000)*60000||(cached.estimated&&Number(cached.requestedMinute)===Math.floor(ts/60000)*60000&&
+      Math.abs(Number(cached.ts)-ts)<=HIST_REF_TOLERANCE_MS)))return cached;
     if(cached)delete state.historyPriceCache[key];
 
-    let lastError;
-    for(const provider of providerOrder(a)){
-      try{
-        let result;
-        if(provider==="binance")result=await historicalFromBinance(a,ts);
-        if(provider==="okx")result=await historicalFromOKX(a,ts);
-        if(provider==="bybit")result=await historicalFromBybit(a,ts);
-        if(provider==="kucoin")result=await historicalFromKuCoin(a,ts);
-        if(provider==="gate")result=await historicalFromGate(a,ts);
-        if(["bitget","mexc","bitfinex"].includes(provider))result=await historicalFromNativeExchange(symbol,ts);
-        if(result?.price>0){
-          state.historyPriceCache[key]=result;
-          saveHistoryPriceCache();
-          return result;
-        }
-      }catch(e){lastError=e}
-    }
-
-    if(EXCHANGE_TOKEN_SYMBOLS.has(symbol)){
-      try{
-        const estimate=await historicalCoinGeckoReference(symbol,ts);
-        state.historyPriceCache[key]=estimate;
-        saveHistoryPriceCache();
-        return estimate;
-      }catch(estimateError){
-        throw new Error(`Không có giá mốc chính xác hoặc tham chiếu cho ${symbol}: ${lastError?.message||"sàn spot thiếu nến"} · ${estimateError.message}`);
+    // Avoid sequential 3-5 timeouts per trade. Exact exchange candles compete in
+    // parallel; reference fallback starts after a short head start for real 1m data.
+    const minute=Math.floor(ts/60000)*60000;
+    const providers=providerOrder(a).filter(provider=>provider!=="coingecko"&&pairFor(a,provider)&&
+      (!["bitget","mexc","bitfinex"].includes(provider)||NATIVE_EXCHANGE_MARKETS[symbol]?.provider===provider)).slice(0,3);
+    const exactTasks=providers.map(async provider=>{
+      let result=null;
+      if(provider==="binance")result=await historicalFromBinance(a,ts);
+      else if(provider==="okx")result=await historicalFromOKX(a,ts);
+      else if(provider==="bybit")result=await historicalFromBybit(a,ts);
+      else if(provider==="kucoin")result=await historicalFromKuCoin(a,ts);
+      else if(provider==="gate")result=await historicalFromGate(a,ts);
+      else if(["bitget","mexc","bitfinex"].includes(provider))result=await historicalFromNativeExchange(symbol,ts);
+      if(!(result?.price>0)||result.estimated||Number(result.ts)!==minute)
+        throw new Error(`${provider} không có nến 1 phút đúng mốc`);
+      return result;
+    });
+    const referenceTask=async()=>{
+      let firstError=null;
+      try{return await historicalFromDefiLlama(symbol,ts)}catch(error){firstError=error}
+      try{return await historicalCoinGeckoReference(symbol,ts)}catch(error){
+        throw new Error(`${firstError?.message||""}; ${error?.message||""}`);
       }
-    }
-    throw lastError||new Error(`Không có giá lịch sử cho ${symbol}`);
+    };
+    try{
+      const direct=exactTasks.length?Promise.any(exactTasks):Promise.reject(new Error("Không có sàn spot hỗ trợ"));
+      const fallback=new Promise(resolve=>setTimeout(resolve,1800)).then(referenceTask);
+      const result=await Promise.any([direct,fallback]);
+      if(!(result?.price>0))throw new Error(`Không có giá lịch sử cho ${symbol}`);
+      state.historyPriceCache[key]=result;
+      saveHistoryPriceCache();
+      return result;
+    }catch(error){throw new Error(`Không có giá lịch sử đúng coin ${symbol} tại ${new Date(ts).toISOString()}: ${error?.message||error}`)}
   }
 
   function daily7amCacheRead(expectedTs){
@@ -7708,7 +7815,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         prices:state.daily7am.prices,
         sources:state.daily7am.sources,
         exchanges:state.daily7am.exchanges,
-        capturedAt:state.daily7am.capturedAt
+        capturedAt:state.daily7am.capturedAt,
+        estimated:state.daily7am.estimated
       }));
     }catch(_){}
   }
@@ -7738,16 +7846,22 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     const liveExchange=state.live?.[symbol]?.exchange;
     const order=[];
     for(const provider of [liveExchange,a.primary,...providerOrder(a)]){
-      if(!provider||!['binance','okx','bybit','kucoin','gate'].includes(provider)||order.includes(provider))continue;
+      if(!provider||!['binance','okx','bybit','kucoin','gate','bitget','mexc','bitfinex'].includes(provider)||order.includes(provider))continue;
       if(providerIsAvailable(a,provider))order.push(provider);
     }
 
     let lastError=null;
     for(const provider of order){
-      try{return await exactDaily7amFromProvider(a,provider,ts)}
-      catch(error){lastError=error}
+      try{
+        const result=["bitget","mexc","bitfinex"].includes(provider)
+          ?await historicalFromNativeExchange(symbol,ts):await exactDaily7amFromProvider(a,provider,ts);
+        if(result?.price>0&&!result.estimated&&Number(result.ts)===Math.floor(ts/60000)*60000)return result;
+      }catch(error){lastError=error}
     }
-    throw lastError||new Error(`Không lấy được đúng nến 07:00 cho ${symbol}`);
+    // Không biến tham chiếu thành nến 07:00. Đánh dấu ≈ ở bảng nếu phải dùng.
+    try{return await historicalFromDefiLlama(symbol,ts)}catch(e){lastError=e}
+    try{return await historicalCoinGeckoReference(symbol,ts)}catch(e){lastError=e}
+    throw lastError||new Error(`Không lấy được giá 07:00 cho ${symbol}`);
   }
 
   async function loadDaily7amPrices(force=false){
@@ -7759,11 +7873,12 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
 
     clearTimeout(state.daily7am.retryTimer);
     if(!sameWindow){
-      state.daily7am={ts:expectedTs,prices:{},sources:{},exchanges:{},capturedAt:{},errors:{},loading:false,retryTimer:null};
+      state.daily7am={ts:expectedTs,prices:{},sources:{},exchanges:{},capturedAt:{},estimated:{},errors:{},loading:false,retryTimer:null};
     }else{
       state.daily7am.ts=expectedTs;
       state.daily7am.exchanges=state.daily7am.exchanges||{};
       state.daily7am.errors=state.daily7am.errors||{};
+      state.daily7am.estimated=state.daily7am.estimated||{};
     }
 
     // Chỉ nhận cache phiên bản mới nếu nó được tạo từ nến chính xác của sàn.
@@ -7774,11 +7889,14 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
           const p=Number(cached.prices?.[symbol]);
           const ex=cached.exchanges?.[symbol];
           const source=String(cached.sources?.[symbol]||"");
-          if(p>0&&['binance','okx','bybit'].includes(ex)&&source.includes('đúng 07:00')){
+          const isApprox=Boolean(cached.estimated?.[symbol]);
+          if(p>0&&Number(cached.capturedAt?.[symbol])===expectedTs&&
+             (isApprox?source.includes('≈'):["binance","okx","bybit","kucoin","gate","bitget","mexc","bitfinex"].includes(ex))){
             state.daily7am.prices[symbol]=p;
             state.daily7am.sources[symbol]=source;
             state.daily7am.exchanges[symbol]=ex;
-            state.daily7am.capturedAt[symbol]=Number(cached.capturedAt?.[symbol])||expectedTs;
+            state.daily7am.capturedAt[symbol]=expectedTs;
+            state.daily7am.estimated[symbol]=isApprox;
           }
         }
       }
@@ -7794,7 +7912,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         state.daily7am.prices[symbol]=result.price;
         state.daily7am.sources[symbol]=result.source;
         state.daily7am.exchanges[symbol]=result.exchange;
-        state.daily7am.capturedAt[symbol]=result.ts;
+        state.daily7am.capturedAt[symbol]=expectedTs;
+        state.daily7am.estimated[symbol]=Boolean(result.estimated);
         delete state.daily7am.errors[symbol];
         daily7amCacheWrite();
         scheduleRender();
@@ -7804,6 +7923,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         delete state.daily7am.sources[symbol];
         delete state.daily7am.exchanges[symbol];
         delete state.daily7am.capturedAt[symbol];
+        delete state.daily7am.estimated[symbol];
         state.daily7am.errors[symbol]=String(error?.message||error||'Không có đúng nến 07:00');
         scheduleRender();
         return null;
@@ -7873,7 +7993,66 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     return results;
   }
 
+  // Optional fast preload for the quantity HISTORY chart. Public DefiLlama /batchHistorical
+  // can resolve different coins/timestamps together; failures never stop normal exchange fallback.
+  async function preloadVerifiedHistoryReferences(rows,benchmark){
+    if(!rows?.length)return;
+    const requests={};
+    const add=(symbol,ts)=>{
+      if(!symbol||!ASSETS[symbol]?.cg||!(Number(ts)>0))return;
+      if(state.historyPriceCache[historyCacheKey(symbol,ts)]?.price>0)return;
+      const id=ASSETS[symbol].cg;
+      (requests[id]??=new Set()).add(Math.floor(ts/1000));
+    };
+    for(const trade of rows){
+      add(trade.buyCoin,trade.timestamp);
+      add(trade.sellCoin,trade.timestamp);
+      add(benchmark,trade.timestamp);
+    }
+    const ids=Object.keys(requests);
+    if(!ids.length)return;
+    const jobs=[];
+    for(let i=0;i<ids.length;i+=4){
+      const slice=ids.slice(i,i+4);
+      const payload=Object.fromEntries(slice.map(id=>[`coingecko:${id}`,[...requests[id]] ]));
+      jobs.push(async()=>{
+        try{
+          const url=`https://coins.llama.fi/batchHistorical?coins=${encodeURIComponent(JSON.stringify(payload))}&searchWidth=6h`;
+          const response=await withTimeout(url,{cache:"no-store"},13500);
+          if(!response.ok)return;
+          const json=await response.json();
+          const quoted=json?.coins||{};
+          let updated=false;
+          for(const id of slice){
+            const key=`coingecko:${id}`;
+            const rows=Array.isArray(quoted[key])?quoted[key]:
+              Array.isArray(quoted[key]?.prices)?quoted[key].prices:[];
+            if(!rows.length)continue;
+            const symbolList=Object.keys(ASSETS).filter(s=>ASSETS[s]?.cg===id);
+            for(const requested of requests[id]){
+              const ts=requested*1000;
+              const nearest=rows.filter(r=>r&&Number(r.price)>0&&Number(r.timestamp)>0)
+                .sort((a,b)=>Math.abs(Number(a.timestamp)*1000-ts)-Math.abs(Number(b.timestamp)*1000-ts))[0];
+              for(const symbol of symbolList){
+                const ref=verifiedHistoricalReference(symbol,ts,nearest,"DefiLlama batch");
+                if(!ref)continue;
+                const cacheKey=historyCacheKey(symbol,ts);
+                if(!state.historyPriceCache[cacheKey]?.price){state.historyPriceCache[cacheKey]=ref;updated=true}
+              }
+            }
+          }
+          if(updated)saveHistoryPriceCache();
+        }catch(_){}
+      });
+    }
+    let next=0;
+    await Promise.all(Array.from({length:Math.min(3,jobs.length)},async()=>{
+      while(next<jobs.length){const task=jobs[next++];await task()}
+    }));
+  }
+
   async function buildTradeSnapshots(rows,benchmark,onProgress=null){
+    await preloadVerifiedHistoryReferences(rows,benchmark);
     const snapshots=[];
     const safeHistorical=async(symbol,ts)=>{
       if(!symbol||!ASSETS[symbol])return null;
@@ -8254,7 +8433,9 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
 
     data.forEach((p,i)=>{
       const x=xAt(i),y=yAt(p.qty),isCurrent=Boolean(p.current);
-      ctx.fillStyle=isCurrent?directionColor:violet;ctx.beginPath();ctx.arc(x,y,isCurrent?6:4,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=isCurrent?directionColor:violet;
+      ctx.beginPath();ctx.arc(x,y,isCurrent?6:4,0,Math.PI*2);
+      if(p.estimated&&!isCurrent){ctx.strokeStyle=violet;ctx.lineWidth=2;ctx.stroke()}else ctx.fill();
       if(isCurrent){ctx.strokeStyle=text;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.stroke()}
       if(data.length<=10||i===0||i===data.length-1){
         ctx.fillStyle=text;ctx.font=isCurrent?"bold 10px system-ui":"10px system-ui";ctx.textAlign="center";ctx.textBaseline="bottom";
@@ -8279,31 +8460,9 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       return {round:trade.round,timestamp:trade.timestamp,qty,estimated};
     });
 
-    const validIndexes=points.map((point,index)=>point.qty>0?index:-1).filter(index=>index>=0);
-    if(!validIndexes.length)return [];
-
-    // Không bỏ mất bất kỳ lần nào trên biểu đồ. Nếu một API giá lịch sử tạm lỗi,
-    // nội suy giữa hai mốc hợp lệ gần nhất và đánh dấu nội bộ là estimated.
-    for(let i=0;i<points.length;i++){
-      if(points[i].qty>0)continue;
-      let left=i-1,right=i+1;
-      while(left>=0&&!(points[left].qty>0))left--;
-      while(right<points.length&&!(points[right].qty>0))right++;
-      if(left>=0&&right<points.length){
-        const leftTs=Number.isFinite(points[left].timestamp)?points[left].timestamp:left;
-        const rightTs=Number.isFinite(points[right].timestamp)?points[right].timestamp:right;
-        const currentTs=Number.isFinite(points[i].timestamp)?points[i].timestamp:i;
-        const span=Math.max(1,rightTs-leftTs);
-        const ratio=Math.max(0,Math.min(1,(currentTs-leftTs)/span));
-        points[i].qty=points[left].qty+(points[right].qty-points[left].qty)*ratio;
-      }else if(left>=0){
-        points[i].qty=points[left].qty;
-      }else if(right<points.length){
-        points[i].qty=points[right].qty;
-      }
-      points[i].estimated=true;
-    }
+    // Không tự nội suy số lượng của các giao dịch thiếu giá: đường phẳng giả là sai.
     return points.filter(point=>Number.isFinite(point.qty)&&point.qty>0);
+
   }
 
   function renderTradeHistory(snapshots,benchmark,loading=false){
@@ -8325,7 +8484,10 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     const first=series[0];
     state.historyChartData=series.map(point=>({...point,index:point.qty/first.qty*100}));
     $("historyChartTitle").textContent=`Số lượng ${benchmark}`;
-    $("historyChartSubtitle").textContent=series.some(point=>point.estimated)?"Có điểm giá ước tính/nội suy; điểm cuối là sức mua live.":"Theo các mốc giao dịch trên Sheet; điểm cuối là sức mua live.";
+    $("historyChartSubtitle").textContent=`${series.length}/${state.tradeRows.length} mốc có dữ liệu`+
+      (series.some(point=>point.estimated)?" · ≈ là giá lịch sử tham chiếu":"")+
+      (series.length<state.tradeRows.length?" · các mốc chưa có giá không được vẽ giả":"")+
+      "; điểm cuối là sức mua live.";
     $("chartFirstInfo").textContent=`Lần đầu: ${formatQtyExact(first.qty)} ${benchmark}`;
     requestAnimationFrame(drawHistoryChart);
     renderHistoryBenchmarkButtons();
@@ -8426,7 +8588,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
     if(entry.status!=="ready")return `Chưa có giá mua đáng tin cậy tại ${date} (VN) · ${entry.error||"không đủ dữ liệu"}`;
     const d=ASSETS[trade.buyCoin]?.d||6;
     const provider=entry.exchange?` · ${String(entry.exchange).toUpperCase()}`:"";
-    const type=entry.kind==="sheet"?"Giá khớp ghi trên Sheet":"Giá tham chiếu mở nến 1 phút";
+    const type=entry.kind==="sheet"?"Giá mua ghi trên Sheet":entry.kind==="reference"?
+      "Giá thị trường tham chiếu gần mốc (≈, không phải giá khớp lệnh)":"Giá tham chiếu mở nến 1 phút";
     return `${type}: ${formatPrice(entry.price,d)} USDT · ${date} (VN)${provider}`;
   }
 
@@ -8461,9 +8624,13 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       // Sheet ghi GIỜ VIỆT NAM. getHistoricalPrice lấy nến 1m tại đúng UTC tương ứng.
       const result=await getHistoricalPrice(trade.buyCoin,trade.timestamp);
       const minute=Math.floor(trade.timestamp/60000)*60000;
-      if(!(result?.price>0)||Number(result.ts)!==minute)throw new Error("Sàn không trả đúng nến 1 phút của thời gian Sheet");
+      if(!(result?.price>0)||
+         (result.estimated?(Number(result.requestedMinute)!==minute||
+            Math.abs(Number(result.ts)-trade.timestamp)>HIST_REF_TOLERANCE_MS):Number(result.ts)!==minute))
+        throw new Error("Không có giá đủ gần thời gian ghi trên Sheet");
       if(holdingEntryIdentity(currentHoldingTrade())!==key)return; // đã có lần mua mới, bỏ kết quả cũ
-      state.holdingEntry={key,status:"ready",price:Number(result.price),kind:"candle",source:result.source||"Nến 1m",exchange:result.exchange||"",timestamp:minute,error:""};
+      state.holdingEntry={key,status:"ready",price:Number(result.price),
+        kind:result.estimated?"reference":"candle",source:result.source||"Nến 1m",exchange:result.exchange||"",timestamp:Number(result.ts)||minute,error:""};
     }catch(error){
       if(holdingEntryIdentity(currentHoldingTrade())!==key)return;
       state.holdingEntry={key,status:"error",price:null,kind:"",source:"",timestamp:trade.timestamp,error:error?.message||String(error)};
@@ -10527,8 +10694,8 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
       const realHoldingBadge=isHeld?`<span class="real-holding-pnl ${realHoldingClass}" data-role="held-actual-pnl" title="${escapeHTML(realHoldingPnl.description)}">THỰC TẾ TỪ MUA: <strong>${realHoldingText}</strong></span>`:"";
       const referenceBadges=`${isHeld?'<span class="holding-mini">Đang nắm giữ</span>':""}${isBenchmark?'<span class="benchmark-mini">Coin chuẩn</span>':""}`;
       const valueText=hasValue?formatUSD(r.currentValue):(hasLive?"Thiếu giá mốc":"Đang tải live");
-      const returnText=hasReturn?`${r.returnPct>=0?"+":""}${r.returnPct.toFixed(2)}%`:"—";
-      const dailyText=hasDaily?`${r.daily7amPct>=0?"+":""}${r.daily7amPct.toFixed(2)}%`:(state.daily7am.loading?"Đang tải":"—");
+      const returnText=hasReturn?`${state.anchor.estimated?.[r.symbol]?"≈ ":""}${r.returnPct>=0?"+":""}${r.returnPct.toFixed(2)}%`:"—";
+      const dailyText=hasDaily?`${state.daily7am.estimated?.[r.symbol]?"≈ ":""}${r.daily7amPct>=0?"+":""}${r.daily7amPct.toFixed(2)}%`:(state.daily7am.loading?"Đang tải":"—");
       const purchasingPower=quantityGrowthFromFirst(r.symbol).currentQty;
       const purchasingPowerText=Number.isFinite(purchasingPower)&&purchasingPower>0
         ?`${formatQtyExact(purchasingPower)} ${r.symbol}`:'—';
@@ -10537,7 +10704,7 @@ body.coin-watch-btc-hidden #btcStickyRegion{display:none!important}
         <td><span class="rank">${i+1}</span></td>
         <td><div class="coin"><div class="logo-wrap">${logoHTML(r)}</div><div class="coin-name"><div class="coin-symbol-line"><strong class="${nameClasses}">${r.symbol}</strong><button type="button" class="tv-candle-btn" data-tv-chart-symbol="${r.symbol}" aria-label="Mở biểu đồ nến ${r.symbol}" title="Mở biểu đồ nến TradingView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v3m0 8v7m-2-15h4v8H5V6Zm12-3v7m0 8v6m-2-12h4v9h-4V10ZM12 5v4m0 6v4m-2-10h4v6h-4V9Z"/></svg></button></div><span class="coin-quantity-growth neu" title="Số lượng ước tính mua được bằng toàn bộ NAV hiện tại ÷ giá live, chưa trừ phí giao dịch">${purchasingPowerText}</span><span class="coin-live-price">${hasLive?formatPrice(r.live.price,r.a.d):"—"}</span>${realHoldingBadge}<div class="reference-badges">${referenceBadges}</div>${qualityBadgeHTML(r)}</div></div></td>
         <td><span class="value-pill ${valueClass} ${hasValue?"":"value-pending"}">${valueText}</span></td>
-        <td class="num ${pnlClass}" title="Mô phỏng 100 USDT tại ${escapeHTML(formatAnchorLabel())}; KHÔNG phải lãi/lỗ vị thế thực tế"><strong>${returnText}</strong><small class="simulation-note">Mô phỏng</small></td>
+        <td class="num ${pnlClass}" title="${escapeHTML(state.anchor.sources?.[r.symbol]||'Chưa có giá mốc')} · Mô phỏng 100 USDT tại ${escapeHTML(formatAnchorLabel())}; KHÔNG phải lãi/lỗ vị thế thực tế"><strong>${returnText}</strong><small class="simulation-note">Mô phỏng</small></td>
         <td class="num ${dailyClass}" title="${escapeHTML(state.daily7am.sources?.[r.symbol]||state.daily7am.errors?.[r.symbol]||'Đang tải đúng nến 07:00')}"><strong>${dailyText}</strong><small class="daily-7am-note">${formatDaily7amLabel()}</small></td>
         <td class="num"><strong>${hasLive?formatPrice(r.live.price,r.a.d):"—"}</strong></td>
         <td class="num">${Number.isFinite(r.buyPrice)?formatPrice(r.buyPrice,r.a.d):"—"}</td>
